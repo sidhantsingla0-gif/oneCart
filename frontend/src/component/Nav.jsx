@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import logo from '../assets/logo.png'
 import { IoSearch, IoClose } from "react-icons/io5";
 import { MdOutlineShoppingCart } from "react-icons/md";
+import { FaRegHeart } from "react-icons/fa";
 import { userDataContext } from '../context/UserContext.jsx';
 import { shopDataContext } from '../context/ShopContext.jsx';
 import axios from "../config/axios"
@@ -10,7 +11,7 @@ import axios from "../config/axios"
 function Nav() {
 
   const { userData, setUserData } = useContext(userDataContext)
-  const { showSearch, setShowSearch, search, setSearch, getCartCount } = useContext(shopDataContext)
+  const { showSearch, setShowSearch, search, setSearch, getCartCount, getWishlistCount } = useContext(shopDataContext)
 
   const [showProfile, setShowProfile] = useState(false)
   const navigate = useNavigate()
@@ -48,9 +49,23 @@ function Nav() {
         <div className="flex items-center gap-4">
 
           {/* SEARCH */}
-          <button onClick={() => setShowSearch(prev => !prev)}>
+          <button onClick={() => setShowSearch(prev => !prev)} aria-label="Toggle search">
             {showSearch ? <IoClose size={22} /> : <IoSearch size={22} />}
           </button>
+
+          {/* WISHLIST */}
+          <div
+            className="relative cursor-pointer"
+            onClick={() => navigate("/wishlist")}
+            aria-label="Wishlist"
+          >
+            <FaRegHeart size={21} />
+            {getWishlistCount() > 0 && (
+              <span className="absolute -top-2 -right-2 bg-pink-600 text-xs w-5 h-5 flex items-center justify-center rounded-full">
+                {getWishlistCount()}
+              </span>
+            )}
+          </div>
 
           {/* CART */}
           <div className="relative cursor-pointer" onClick={() => navigate("/cart")}>
@@ -108,7 +123,20 @@ function Nav() {
 
           <div
             className="px-4 py-2 hover:bg-gray-700 cursor-pointer"
-            onClick={() => navigate('/order')}
+            onClick={() => {
+              setShowProfile(false)
+              navigate('/wishlist')
+            }}
+          >
+            Wishlist
+          </div>
+
+          <div
+            className="px-4 py-2 hover:bg-gray-700 cursor-pointer"
+            onClick={() => {
+              setShowProfile(false)
+              navigate('/order')
+            }}
           >
             Orders
           </div>

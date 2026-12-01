@@ -1,11 +1,12 @@
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
+import { FaHeart, FaRegHeart } from 'react-icons/fa'
 import { shopDataContext } from '../context/ShopContext'
 import { authDataContext } from '../context/AuthContext'
 
 function Card({ name, image, id, price }) {
 
-    const { currency, addToCart, products } = React.useContext(shopDataContext)
+    const { currency, addToCart, products, toggleWishlist, isInWishlist } = React.useContext(shopDataContext)
     const { serverUrl } = React.useContext(authDataContext)
     const [selectedSize, setSelectedSize] = React.useState(null)
     const navigate = useNavigate()
@@ -13,6 +14,7 @@ function Card({ name, image, id, price }) {
     const imagePath = image ? image.replace('public/', '') : ''
     const imageUrl = imagePath ? `${serverUrl}/${imagePath}` : ''
     const product = products.find((item) => item._id === id)
+    const wishlisted = isInWishlist(id)
 
    return (
   <div
@@ -22,13 +24,28 @@ function Card({ name, image, id, price }) {
   >
 
     {/* IMAGE */}
-    <div className="w-full h-64 overflow-hidden bg-gray-100">
+    <div className="relative w-full h-64 overflow-hidden bg-gray-100">
       <img
         src={imageUrl}
         alt={name}
         className="w-full h-full object-cover 
         group-hover:scale-105 transition duration-300"
       />
+      <button
+        type="button"
+        aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
+        onClick={(e) => {
+          e.stopPropagation()
+          toggleWishlist(id)
+        }}
+        className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-white/90 backdrop-blur-sm shadow-md flex items-center justify-center hover:scale-110 transition cursor-pointer"
+      >
+        {wishlisted ? (
+          <FaHeart className="text-red-500 text-base" />
+        ) : (
+          <FaRegHeart className="text-gray-700 text-base" />
+        )}
+      </button>
     </div>
 
     {/* CONTENT */}

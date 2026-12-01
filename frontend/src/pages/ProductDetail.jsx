@@ -2,13 +2,13 @@ import React, { useContext, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { shopDataContext } from '../context/ShopContext'
 import { authDataContext } from '../context/AuthContext'
-import { FaStar, FaStarHalfAlt } from "react-icons/fa"
+import { FaStar, FaStarHalfAlt, FaHeart, FaRegHeart } from "react-icons/fa"
 import RelatedProduct from '../component/RelatedProduct'
 
 function ProductDetail() {
     const { productId } = useParams()
 
-    const { products, currency, addToCart } = useContext(shopDataContext)
+    const { products, currency, addToCart, toggleWishlist, isInWishlist } = useContext(shopDataContext)
     const { serverUrl } = useContext(authDataContext)
 
     const productData = useMemo(
@@ -93,12 +93,36 @@ function ProductDetail() {
                         </div>
                     </div>
 
-                    <button
-                        onClick={() => addToCart(productData._id, size)}
-                        className="bg-blue-600 px-6 py-3 rounded mt-4"
-                    >
-                        Add to Cart
-                    </button>
+                    <div className="flex flex-wrap items-center gap-3 mt-4">
+                        <button
+                            onClick={() => addToCart(productData._id, size)}
+                            className="bg-blue-600 hover:bg-blue-700 px-6 py-3 rounded transition cursor-pointer"
+                        >
+                            Add to Cart
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => toggleWishlist(productData._id)}
+                            aria-label={isInWishlist(productData._id) ? "Remove from wishlist" : "Add to wishlist"}
+                            className={`flex items-center gap-2 px-5 py-3 rounded border transition cursor-pointer ${
+                                isInWishlist(productData._id)
+                                    ? "bg-red-500/15 border-red-500 text-red-400 hover:bg-red-500/25"
+                                    : "border-gray-500 text-gray-200 hover:border-white hover:text-white"
+                            }`}
+                        >
+                            {isInWishlist(productData._id) ? (
+                                <>
+                                    <FaHeart className="text-red-500" />
+                                    <span>Wishlisted</span>
+                                </>
+                            ) : (
+                                <>
+                                    <FaRegHeart />
+                                    <span>Add to Wishlist</span>
+                                </>
+                            )}
+                        </button>
+                    </div>
 
                 </div>
             </div>

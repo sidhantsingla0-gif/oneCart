@@ -8,6 +8,7 @@ import userRoutes from "./routes/userRoutes.js"
 import productRoutes from "./routes/productRoute.js"
 import cartRoute from "./routes/cartRoute.js"
 import orderRoutes from "./routes/orderRoutes.js"
+import wishlistRoutes from "./routes/wishlistRoute.js"
 dotenv.config()
 
 let port = process.env.PORT || 8000;
@@ -34,6 +35,7 @@ app.use("/api/user", userRoutes)
 app.use("/api/product", productRoutes)
 app.use("/api/cart", cartRoute)
 app.use("/api/order", orderRoutes)
+app.use("/api/wishlist", wishlistRoutes)
 connectDb()
 
 app.listen(port, () => {

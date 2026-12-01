@@ -4,6 +4,7 @@ import { authDataContext } from "./AuthContext.jsx";
 import { userDataContext } from "./UserContext.jsx";
 import axios from "../config/axios"
 import useProducts from "../hooks/useProducts";
+import { toast } from "react-toastify";
 export const shopDataContext = React.createContext();
 
 function ShopContext({ children }) {
@@ -13,6 +14,7 @@ function ShopContext({ children }) {
   const { serverUrl } = useContext(authDataContext);
   const { userData } = useContext(userDataContext);
   const [cartItems, setCartItems] = useState({});
+  const [wishlist, setWishlist] = useState([]);
   const currency = "₹";
   const delivery_fee = 40;
 
@@ -81,7 +83,10 @@ function ShopContext({ children }) {
   
 
 useEffect(() => {
-  if (!userData) return;
+  if (!userData) {
+    setWishlist([]);
+    return;
+  }
 
   const loadCart = async () => {
     try {
@@ -94,8 +99,83 @@ useEffect(() => {
     }
   };
 
+  const loadWishlist = async () => {
+    try {
+      const result = await axios.get("/api/wishlist");
+      setWishlist(result.data.wishlist || []);
+    } catch (error) {
+      if (error.response?.status !== 401) {
+        console.error("Error fetching wishlist:", error.message);
+      }
+    }
+  };
+
   loadCart();
+  loadWishlist();
 }, [userData]);
+
+  const toggleWishlist = async (itemId) => {
+    if (!itemId) return;
+    const normalizedId = String(itemId);
+    const wasWishlisted = wishlist.includes(normalizedId);
+
+    setWishlist((prev) =>
+      wasWishlisted
+        ? prev.filter((id) => id !== normalizedId)
+        : [...prev, normalizedId]
+    );
+
+    if (!userData) {
+      toast.info(wasWishlisted ? "Removed from wishlist" : "Added to wishlist");
+      return;
+    }
+
+    try {
+      const result = await axios.post("/api/wishlist/toggle", {
+        itemId: normalizedId,
+      });
+      if (Array.isArray(result.data?.wishlist)) {
+        setWishlist(result.data.wishlist);
+      }
+      toast.success(
+        result.data?.message ||
+          (wasWishlisted ? "Removed from wishlist" : "Added to wishlist")
+      );
+    } catch (error) {
+      setWishlist((prev) =>
+        wasWishlisted
+          ? prev.includes(normalizedId)
+            ? prev
+            : [...prev, normalizedId]
+          : prev.filter((id) => id !== normalizedId)
+      );
+      console.error("Error toggling wishlist:", error.message);
+      toast.error(error.response?.data?.message || "Failed to update wishlist");
+    }
+  };
+
+  const clearWishlist = async () => {
+    const previous = wishlist;
+    setWishlist([]);
+
+    if (!userData) {
+      toast.info("Wishlist cleared");
+      return;
+    }
+
+    try {
+      await axios.delete("/api/wishlist/clear");
+      toast.success("Wishlist cleared");
+    } catch (error) {
+      setWishlist(previous);
+      console.error("Error clearing wishlist:", error.message);
+      toast.error(error.response?.data?.message || "Failed to clear wishlist");
+    }
+  };
+
+  const isInWishlist = (itemId) => wishlist.includes(String(itemId));
+
+  const getWishlistCount = () => wishlist.length;
 
   const getCartAmount = () => {
     let totalAmount = 0;
@@ -136,6 +216,11 @@ useEffect(() => {
     cartItems,
     updateQuantity,
     getCartAmount,
+    wishlist,
+    toggleWishlist,
+    clearWishlist,
+    isInWishlist,
+    getWishlistCount,
   };
 
   return (

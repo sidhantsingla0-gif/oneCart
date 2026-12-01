@@ -11,6 +11,7 @@ import About from './pages/About'
 import Product from './pages/Product'
 import ProductDetail from './pages/ProductDetail'
 import Cart from './pages/Cart'
+import Wishlist from './pages/Wishlist'
 import PlaceOrder from './pages/PlaceOrder'
 import Order from './pages/Order'
 import { ToastContainer } from 'react-toastify'
@@ -109,6 +110,15 @@ function App() {
           element={
             userData
               ? <Cart />
+              : <Navigate to="/login" state={{ from: location.pathname }} />
+          }
+        />
+
+        <Route
+          path="/wishlist"
+          element={
+            userData
+              ? <Wishlist />
               : <Navigate to="/login" state={{ from: location.pathname }} />
           }
         />

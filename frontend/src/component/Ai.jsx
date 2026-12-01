@@ -55,6 +55,10 @@ function Ai() {
         speak("Opening cart")
         navigate("/cart")
         setShowSearch(false)
+      } else if (transcript.includes("wishlist") || transcript.includes("wish list")) {
+        speak("Opening wishlist")
+        navigate("/wishlist")
+        setShowSearch(false)
       } else if (transcript.includes("contact")) {
         speak("Opening contact page")
         navigate("/contact")
