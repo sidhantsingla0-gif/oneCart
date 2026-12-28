@@ -2,6 +2,7 @@ import User from "../model/userModel.js";
 import validator from "validator";
 import bcrypt from "bcryptjs";
 import { genToken,genToken1 } from "../config/token.js";
+import { verifyFirebaseToken } from "../utils/verifyFirebaseToken.js";
 
 
 export const registration = async (req, res) => {
@@ -84,7 +85,20 @@ export const logout = async (req, res) => {
 
 export const googleLogin = async (req, res) => {
     try {
-        let { name, email } = req.body;
+        const { idToken } = req.body;
+        if (!idToken) {
+            return res.status(401).json({ message: "Google ID token is required" });
+        }
+
+        let verifiedUser;
+        try {
+            verifiedUser = await verifyFirebaseToken(idToken);
+        } catch (verifyError) {
+            const statusCode = verifyError.status || 401;
+            return res.status(statusCode).json({ message: verifyError.message || "Invalid Google token" });
+        }
+
+        const { name, email } = verifiedUser;
         let existUser = await User.findOne({ email });
 
         if (!existUser) {
@@ -99,11 +113,11 @@ export const googleLogin = async (req, res) => {
 
         let token = await genToken(existUser._id);
         res.cookie("token", token, {
-    httpOnly: true,
-    secure: true,        
-    sameSite: "none",      
-    maxAge: 7 * 24 * 60 * 60 * 1000
-});
+            httpOnly: true,
+            secure: true,        
+            sameSite: "none",      
+            maxAge: 7 * 24 * 60 * 60 * 1000
+        });
         const safeUser = existUser.toObject();
         delete safeUser.password;
         return res.status(200).json({ user: safeUser });

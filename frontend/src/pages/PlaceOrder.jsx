@@ -119,7 +119,7 @@ function PlaceOrder() {
    
   } catch (err) {
     console.error(err);
-    toast.error("Order failed")
+    toast.error(err.response?.data?.message || "Order failed")
   } finally {
     setIsLoading(false)
   }

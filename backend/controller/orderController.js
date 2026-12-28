@@ -1,27 +1,174 @@
 import orderModel from "../model/orderModel.js";
 import User from "../model/userModel.js";
+import Product from "../model/productModel.js";
+import mongoose from "mongoose";
+import validator from "validator";
 import razorpay from "razorpay";
 import dotenv from "dotenv";
 import crypto from "crypto";
 dotenv.config();
 
 const currency = "inr";
-const razorpayInstance = new razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID,
-  key_secret: process.env.RAZORPAY_KEY_SECRET,
-});
+const DELIVERY_FEE = Number(process.env.DELIVERY_FEE ?? 40);
+
+const getRazorpayInstance = () =>
+  new razorpay({
+    key_id: process.env.RAZORPAY_KEY_ID,
+    key_secret: process.env.RAZORPAY_KEY_SECRET,
+  });
+
+/**
+ * Validate and sanitize customer shipping address fields.
+ */
+export const validateAddress = (address) => {
+  if (!address || typeof address !== "object") {
+    return { error: "Shipping address is required" };
+  }
+
+  const firstName = String(address.firstName || "").trim();
+  const lastName = String(address.lastName || "").trim();
+  const email = String(address.email || "").trim().toLowerCase();
+  const street = String(address.street || "").trim();
+  const city = String(address.city || "").trim();
+  const state = String(address.state || "").trim();
+  const pinCode = String(address.pinCode || "").trim();
+  const country = String(address.country || "").trim();
+  const phoneNumber = String(address.phoneNumber || "").trim();
+
+  if (firstName.length < 2) {
+    return { error: "First name must be at least 2 characters" };
+  }
+  if (lastName.length < 1) {
+    return { error: "Last name is required" };
+  }
+  if (!validator.isEmail(email)) {
+    return { error: "Please provide a valid email address" };
+  }
+  if (street.length < 5) {
+    return { error: "Street address must be at least 5 characters" };
+  }
+  if (city.length < 2) {
+    return { error: "City name must be at least 2 characters" };
+  }
+  if (state.length < 2) {
+    return { error: "State name must be at least 2 characters" };
+  }
+  if (!/^[1-9]\d{5}$/.test(pinCode)) {
+    return { error: "Please provide a valid 6-digit PIN code" };
+  }
+  if (country.length < 2) {
+    return { error: "Country name must be at least 2 characters" };
+  }
+  if (!/^[6-9]\d{9}$/.test(phoneNumber)) {
+    return { error: "Please provide a valid 10-digit mobile number" };
+  }
+
+  return {
+    sanitizedAddress: {
+      firstName,
+      lastName,
+      email,
+      street,
+      city,
+      state,
+      pinCode,
+      country,
+      phoneNumber,
+    },
+  };
+};
+
+/**
+ * Validate order items against MongoDB Product records and calculate canonical total server-side.
+ */
+export const validateAndBuildOrder = async ({ items, address }) => {
+  const { error: addressError, sanitizedAddress } = validateAddress(address);
+  if (addressError) {
+    return { status: 400, error: addressError };
+  }
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return { status: 400, error: "Order must contain at least one item" };
+  }
+
+  const productIds = [];
+  for (const item of items) {
+    const id = item?._id;
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return { status: 400, error: "Invalid product ID in order items" };
+    }
+    productIds.push(String(id));
+  }
+
+  const uniqueIds = [...new Set(productIds)];
+  const dbProducts = await Product.find({ _id: { $in: uniqueIds } });
+  const productMap = new Map(dbProducts.map((p) => [p._id.toString(), p]));
+
+  let subtotal = 0;
+  const verifiedItems = [];
+
+  for (const item of items) {
+    const dbProduct = productMap.get(String(item._id));
+    if (!dbProduct) {
+      return { status: 404, error: "One or more products in your cart no longer exist" };
+    }
+
+    const quantity = Number(item.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 50) {
+      return { status: 400, error: `Invalid quantity for ${dbProduct.name}` };
+    }
+
+    const size = String(item.size || "").trim();
+    if (!size) {
+      return { status: 400, error: `Size is required for ${dbProduct.name}` };
+    }
+    if (Array.isArray(dbProduct.sizes) && dbProduct.sizes.length > 0 && !dbProduct.sizes.includes(size)) {
+      return { status: 400, error: `Invalid size '${size}' for ${dbProduct.name}` };
+    }
+
+    const unitPrice = Number(dbProduct.price);
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+      return { status: 500, error: `Invalid price configured for ${dbProduct.name}` };
+    }
+
+    subtotal += unitPrice * quantity;
+    verifiedItems.push({
+      _id: dbProduct._id.toString(),
+      name: dbProduct.name,
+      price: unitPrice,
+      image1: dbProduct.image1,
+      category: dbProduct.category,
+      subCategory: dbProduct.subCategory,
+      size,
+      quantity,
+    });
+  }
+
+  const verifiedAmount = subtotal + DELIVERY_FEE;
+
+  return {
+    verifiedItems,
+    verifiedAmount,
+    sanitizedAddress,
+  };
+};
 
 // for user
 export const placeOrder = async (req, res) => {
   try {
-    const { items, amount, address } = req.body;
+    const { items, address } = req.body;
     const userId = req.userId;
 
+    const validation = await validateAndBuildOrder({ items, address });
+    if (validation.error) {
+      return res.status(validation.status).json({ message: validation.error });
+    }
+
     const orderData = {
-      items,
-      amount,
+      items: validation.verifiedItems,
+      amount: validation.verifiedAmount,
       userId,
-      address,
+      address: validation.sanitizedAddress,
       paymentMethod: "COD",
       payment: false,
       date: Date.now(),
@@ -31,8 +178,9 @@ export const placeOrder = async (req, res) => {
     await newOrder.save();
 
     await User.findByIdAndUpdate(userId, { cartData: {} });
-    res.status(201).json({ message: "Order placed successfully" });
-  } catch {
+    res.status(201).json({ message: "Order placed successfully", amount: validation.verifiedAmount });
+  } catch (error) {
+    console.error("placeOrder error:", error);
     res.status(500).json({ message: "Failed to place order" });
   }
 };
@@ -71,14 +219,19 @@ export const updateStatus = async (req, res) => {
 
 export const placeOrderRazorpay = async (req, res) => {
   try {
-    const { items, amount, address } = req.body;
+    const { items, address } = req.body;
     const userId = req.userId;
 
+    const validation = await validateAndBuildOrder({ items, address });
+    if (validation.error) {
+      return res.status(validation.status).json({ message: validation.error });
+    }
+
     const orderData = {
-      items,
-      amount,
+      items: validation.verifiedItems,
+      amount: validation.verifiedAmount,
       userId,
-      address,
+      address: validation.sanitizedAddress,
       paymentMethod: "Razorpay",
       payment: false,
       date: Date.now(),
@@ -88,12 +241,15 @@ export const placeOrderRazorpay = async (req, res) => {
     await newOrder.save();
 
     const options = {
-      amount: amount * 100, // Convert to paise
+      amount: validation.verifiedAmount * 100, // Convert verified INR amount to paise
       currency: currency.toUpperCase(),
       receipt: newOrder._id.toString(),
     };
 
+    const razorpayInstance = getRazorpayInstance();
     const razorpayOrder = await razorpayInstance.orders.create(options);
+    await orderModel.findByIdAndUpdate(newOrder._id, { razorpayOrderId: razorpayOrder.id });
+
     return res.status(201).json({ order: razorpayOrder });
   } catch (error) {
     res.status(500).json({ message: "Failed to place order", error: error.message });
@@ -114,14 +270,25 @@ export const verifyRazorpay = async (req, res) => {
       .update(sign.toString())
       .digest("hex");
 
-    if (razorpay_signature !== expectedSign) {
+    const sigBuf = Buffer.from(String(razorpay_signature), "utf8");
+    const expectedBuf = Buffer.from(expectedSign, "utf8");
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
       return res.status(400).json({ success: false, message: "Invalid Razorpay signature" });
     }
 
+    const razorpayInstance = getRazorpayInstance();
     const orderInfo = await razorpayInstance.orders.fetch(razorpay_order_id);
 
     if (orderInfo.status !== "paid") {
       return res.status(400).json({ success: false, message: "Payment is not marked paid" });
+    }
+
+    const existingOrder = await orderModel.findOne({ _id: orderInfo.receipt, userId });
+    if (!existingOrder) {
+      return res.status(404).json({ success: false, message: "Order not found" });
+    }
+    if (Number(orderInfo.amount) !== existingOrder.amount * 100) {
+      return res.status(400).json({ success: false, message: "Paid amount mismatch" });
     }
 
     await orderModel.findOneAndUpdate(

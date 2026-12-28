@@ -50,9 +50,9 @@ function Login() {
       setIsLoading(true)
       try {
         const response = await signInWithPopup(auth, provider)
+        const idToken = await response.user.getIdToken()
         const result = await axios.post('/api/auth/googleLogin', {
-          name: response.user.displayName,
-          email: response.user.email
+          idToken
         })
         toast.success("Google login successful!")
         setUserData(result.data.user)
