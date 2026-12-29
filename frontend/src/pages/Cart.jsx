@@ -5,6 +5,8 @@ import { shopDataContext } from '../context/ShopContext.jsx'
 import { authDataContext } from '../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import { RiDeleteBinLine } from "react-icons/ri";
+import { toast } from 'react-toastify';
+import { getSizeStock, LOW_STOCK_THRESHOLD } from '../utils/stock';
 
 function Cart() {
 
@@ -45,6 +47,9 @@ function Cart() {
           {cartProducts.map((item, index) => {
 
             const productData = products.find(p => p._id === item._id)
+            const availableStock = getSizeStock(productData, item.size)
+            const isOutOfStock = availableStock !== null && availableStock <= 0
+            const exceedsStock = availableStock !== null && item.quantity > availableStock
 
             const imagePath = productData?.image1 ? productData.image1.replace("public/", "") : ""
             const imageUrl = imagePath ? `${serverUrl}/${imagePath}` : ""
@@ -73,16 +78,34 @@ function Cart() {
                       Size: {item.size}
                     </span>
                   </div>
+
+                  {isOutOfStock ? (
+                    <span className="text-xs text-red-400 font-medium">
+                      Out of stock — remove this item to proceed
+                    </span>
+                  ) : exceedsStock ? (
+                    <span className="text-xs text-red-400 font-medium">
+                      Only {availableStock} available — reduce quantity to proceed
+                    </span>
+                  ) : availableStock !== null && availableStock <= LOW_STOCK_THRESHOLD ? (
+                    <span className="text-xs text-amber-400 font-medium">
+                      Only {availableStock} left in stock
+                    </span>
+                  ) : null}
                 </div>
 
                 {/* QUANTITY */}
                 <input
                   type="number"
                   min={1}
+                  max={availableStock !== null ? Math.max(1, availableStock) : undefined}
                   value={item.quantity}
-                  onChange={(e) =>
-                    updateQuantity(item._id, item.size, Number(e.target.value))
-                  }
+                  onChange={(e) => {
+                    const val = Number(e.target.value)
+                    if (!Number.isNaN(val) && val >= 1) {
+                      updateQuantity(item._id, item.size, val)
+                    }
+                  }}
                   className="w-16 px-2 py-1 bg-transparent border border-gray-500 rounded text-center"
                 />
 
@@ -107,13 +130,22 @@ function Cart() {
 
           <button
             onClick={() => {
-              if (cartProducts.length > 0) {
-                navigate("/placeorder")
-              } else {
-                alert("Cart is empty")
+              if (cartProducts.length === 0) {
+                toast.error("Cart is empty")
+                return
               }
+              const stockIssue = cartProducts.some((item) => {
+                const productData = products.find((p) => p._id === item._id)
+                const available = getSizeStock(productData, item.size)
+                return available !== null && (available <= 0 || item.quantity > available)
+              })
+              if (stockIssue) {
+                toast.error("Please adjust or remove out-of-stock items before checkout")
+                return
+              }
+              navigate("/placeorder")
             }}
-            className="bg-white text-black px-6 py-3 rounded-md hover:bg-gray-200 transition"
+            className="bg-white text-black px-6 py-3 rounded-md hover:bg-gray-200 transition cursor-pointer"
           >
             PROCEED TO CHECKOUT
           </button>

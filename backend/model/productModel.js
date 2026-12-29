@@ -41,6 +41,10 @@ const productSchema = new mongoose.Schema({
         type: Array,
         required: true
     },
+    stock : {
+        type: Object,
+        default: {}
+    },
     date : {
         type: Number,
         required: true
@@ -48,7 +52,7 @@ const productSchema = new mongoose.Schema({
     bestseller : {
         type: Boolean
     }
-}, {timestamps: true});
+}, {timestamps: true, minimize: false});
 
 const Product = mongoose.model('Product', productSchema);
 export default Product;

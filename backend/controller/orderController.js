@@ -106,6 +106,7 @@ export const validateAndBuildOrder = async ({ items, address }) => {
 
   let subtotal = 0;
   const verifiedItems = [];
+  const aggregatedDemand = new Map();
 
   for (const item of items) {
     const dbProduct = productMap.get(String(item._id));
@@ -124,6 +125,29 @@ export const validateAndBuildOrder = async ({ items, address }) => {
     }
     if (Array.isArray(dbProduct.sizes) && dbProduct.sizes.length > 0 && !dbProduct.sizes.includes(size)) {
       return { status: 400, error: `Invalid size '${size}' for ${dbProduct.name}` };
+    }
+
+    const demandKey = `${dbProduct._id.toString()}:${size}`;
+    const prevEntry = aggregatedDemand.get(demandKey);
+    const totalRequested = (prevEntry?.quantity || 0) + quantity;
+    const availableStock = dbProduct.stock?.[size];
+
+    if (typeof availableStock === "number") {
+      if (availableStock <= 0) {
+        return { status: 400, error: `${dbProduct.name} (Size ${size}) is out of stock` };
+      }
+      if (totalRequested > availableStock) {
+        return {
+          status: 400,
+          error: `Only ${availableStock} left in stock for ${dbProduct.name} (Size ${size})`,
+        };
+      }
+      aggregatedDemand.set(demandKey, {
+        _id: dbProduct._id.toString(),
+        name: dbProduct.name,
+        size,
+        quantity: totalRequested,
+      });
     }
 
     const unitPrice = Number(dbProduct.price);
@@ -150,11 +174,60 @@ export const validateAndBuildOrder = async ({ items, address }) => {
     verifiedItems,
     verifiedAmount,
     sanitizedAddress,
+    stockReservations: Array.from(aggregatedDemand.values()),
   };
+};
+
+/**
+ * Roll back previously decremented stock quantities.
+ */
+const releaseStockForItems = async (reservations) => {
+  for (const item of reservations) {
+    try {
+      await Product.findByIdAndUpdate(item._id, {
+        $inc: { [`stock.${item.size}`]: item.quantity },
+      });
+    } catch (rollbackError) {
+      console.error("Failed to rollback stock for", item, rollbackError);
+    }
+  }
+};
+
+/**
+ * Atomically decrement per-size stock using conditional $gte checks; rolls back on partial failure.
+ */
+const reserveStockForItems = async (reservations) => {
+  const decremented = [];
+
+  for (const item of reservations) {
+    const updated = await Product.findOneAndUpdate(
+      {
+        _id: item._id,
+        [`stock.${item.size}`]: { $gte: item.quantity },
+      },
+      {
+        $inc: { [`stock.${item.size}`]: -item.quantity },
+      },
+      { new: true }
+    );
+
+    if (!updated) {
+      await releaseStockForItems(decremented);
+      return {
+        ok: false,
+        error: `${item.name} (Size ${item.size}) does not have enough stock left`,
+      };
+    }
+
+    decremented.push(item);
+  }
+
+  return { ok: true, decremented };
 };
 
 // for user
 export const placeOrder = async (req, res) => {
+  let reserved = [];
   try {
     const { items, address } = req.body;
     const userId = req.userId;
@@ -163,6 +236,12 @@ export const placeOrder = async (req, res) => {
     if (validation.error) {
       return res.status(validation.status).json({ message: validation.error });
     }
+
+    const reservationResult = await reserveStockForItems(validation.stockReservations);
+    if (!reservationResult.ok) {
+      return res.status(400).json({ message: reservationResult.error });
+    }
+    reserved = reservationResult.decremented;
 
     const orderData = {
       items: validation.verifiedItems,
@@ -180,6 +259,9 @@ export const placeOrder = async (req, res) => {
     await User.findByIdAndUpdate(userId, { cartData: {} });
     res.status(201).json({ message: "Order placed successfully", amount: validation.verifiedAmount });
   } catch (error) {
+    if (reserved.length > 0) {
+      await releaseStockForItems(reserved);
+    }
     console.error("placeOrder error:", error);
     res.status(500).json({ message: "Failed to place order" });
   }
@@ -290,11 +372,45 @@ export const verifyRazorpay = async (req, res) => {
     if (Number(orderInfo.amount) !== existingOrder.amount * 100) {
       return res.status(400).json({ success: false, message: "Paid amount mismatch" });
     }
+    if (existingOrder.payment) {
+      return res.status(200).json({ success: true, message: "Payment already verified" });
+    }
 
-    await orderModel.findOneAndUpdate(
-      { _id: orderInfo.receipt, userId },
+    // Aggregate item quantities for tracked stock decrement
+    const itemMap = new Map();
+    const productIds = [...new Set((existingOrder.items || []).map((i) => String(i._id)))];
+    const dbProducts = await Product.find({ _id: { $in: productIds } });
+    const productLookup = new Map(dbProducts.map((p) => [p._id.toString(), p]));
+
+    for (const item of existingOrder.items || []) {
+      const dbProduct = productLookup.get(String(item._id));
+      if (dbProduct && typeof dbProduct.stock?.[item.size] === "number") {
+        const key = `${dbProduct._id.toString()}:${item.size}`;
+        const prev = itemMap.get(key);
+        itemMap.set(key, {
+          _id: dbProduct._id.toString(),
+          name: dbProduct.name,
+          size: item.size,
+          quantity: (prev?.quantity || 0) + Number(item.quantity || 0),
+        });
+      }
+    }
+
+    const reservations = Array.from(itemMap.values());
+    const reservationResult = await reserveStockForItems(reservations);
+    if (!reservationResult.ok) {
+      return res.status(409).json({ success: false, message: reservationResult.error });
+    }
+
+    const claimed = await orderModel.findOneAndUpdate(
+      { _id: orderInfo.receipt, userId, payment: false },
       { payment: true }
     );
+    if (!claimed) {
+      await releaseStockForItems(reservationResult.decremented);
+      return res.status(200).json({ success: true, message: "Payment already verified" });
+    }
+
     await User.findByIdAndUpdate(userId, { cartData: {} });
     return res.status(200).json({ success: true, message: "Payment verified successfully" });
   } catch (error) {

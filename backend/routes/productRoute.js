@@ -1,8 +1,6 @@
 import express from "express";
-import { addProduct } from "../controller/productController.js";
+import { addProduct, listProduct, removeProduct, updateProductStock } from "../controller/productController.js";
 import upload from "../middleware/multer.js";
-import { listProduct } from "../controller/productController.js";
-import { removeProduct } from "../controller/productController.js";
 import adminAuth from "../middleware/adminAuth.js";
 const productRoutes = express.Router();
 
@@ -20,5 +18,6 @@ productRoutes.post(
 
 productRoutes.get("/list", listProduct);
 productRoutes.post("/remove/:id", adminAuth, removeProduct);
+productRoutes.post("/stock/:id", adminAuth, updateProductStock);
 
 export default productRoutes;

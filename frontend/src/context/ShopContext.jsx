@@ -5,6 +5,7 @@ import { userDataContext } from "./UserContext.jsx";
 import axios from "../config/axios"
 import useProducts from "../hooks/useProducts";
 import { toast } from "react-toastify";
+import { getSizeStock } from "../utils/stock";
 export const shopDataContext = React.createContext();
 
 function ShopContext({ children }) {
@@ -18,11 +19,30 @@ function ShopContext({ children }) {
   const currency = "₹";
   const delivery_fee = 40;
 
-  const { products } = useProducts();
+  const { products, refetch: refreshProducts } = useProducts();
 
   const addToCart = async (itemId, size) => {
-    if (!size) return console.log("Select product size");
+    if (!size) {
+      toast.error("Please select a size");
+      return;
+    }
 
+    const product = products.find((p) => p._id === itemId);
+    const availableStock = getSizeStock(product, size);
+    const currentQty = cartItems[itemId]?.[size] || 0;
+
+    if (availableStock !== null) {
+      if (availableStock <= 0) {
+        toast.error(`Size ${size} is out of stock`);
+        return;
+      }
+      if (currentQty + 1 > availableStock) {
+        toast.error(`Only ${availableStock} left in stock for size ${size}`);
+        return;
+      }
+    }
+
+    const previousCart = structuredClone(cartItems);
     let cartData = structuredClone(cartItems);
 
     if (cartData[itemId]) {
@@ -43,14 +63,26 @@ function ShopContext({ children }) {
           { withCredentials: true }
         );
       } catch (error) {
+        setCartItems(previousCart);
         console.error("Error adding to cart:", error.message);
+        toast.error(error.response?.data?.message || "Failed to add to cart");
       }
     }
   };
 
   const updateQuantity = async (itemId, size, quantity) => {
+    const product = products.find((p) => p._id === itemId);
+    const availableStock = getSizeStock(product, size);
+
+    if (quantity > 0 && availableStock !== null && quantity > availableStock) {
+      toast.error(`Only ${availableStock} left in stock for size ${size}`);
+      return;
+    }
+
+    const previousCart = structuredClone(cartItems);
     try {
       let cartData = structuredClone(cartItems);
+      if (!cartData[itemId]) cartData[itemId] = {};
       cartData[itemId][size] = quantity;
       setCartItems(cartData);
 
@@ -60,7 +92,9 @@ function ShopContext({ children }) {
         );
       }
     } catch (error) {
+      setCartItems(previousCart);
       console.error("Error updating cart quantity:", error.message);
+      toast.error(error.response?.data?.message || "Failed to update quantity");
     }
   };
 
@@ -204,6 +238,7 @@ useEffect(() => {
 
   const value = {
     products,
+    refreshProducts,
     currency,
     delivery_fee,
     search,

@@ -20,7 +20,28 @@ function Add() {
   let [subCategory, setSubCategory] = React.useState("TopWear")
   let [bestseller, setBestseller] = React.useState(false)
   let [sizes,setSizes] = React.useState([])
+  let [stock, setStock] = React.useState({})
   let [loading,setLoading] = React.useState(false)
+
+  const AVAILABLE_SIZES = ["S", "M", "L", "XL", "XXL"]
+
+  const toggleSize = (sizeLabel) => {
+    const exists = sizes.includes(sizeLabel)
+    if (exists) {
+      setSizes((prev) => prev.filter((item) => item !== sizeLabel))
+      setStock((prevStock) => {
+        const updated = { ...prevStock }
+        delete updated[sizeLabel]
+        return updated
+      })
+    } else {
+      setSizes((prev) => [...prev, sizeLabel])
+      setStock((prevStock) => ({
+        ...prevStock,
+        [sizeLabel]: prevStock[sizeLabel] ?? 10,
+      }))
+    }
+  }
 
   let {serverUrl} = useContext(authDataContext)
   const handleAddProduct = async (e) => {
@@ -39,6 +60,7 @@ try {
   formData.append("subCategory", subCategory)
   formData.append("bestseller", bestseller.toString())
   formData.append("sizes", JSON.stringify(sizes))
+  formData.append("stock", JSON.stringify(stock))
   
   let result = await axios.post(serverUrl+"/api/product/addproduct", formData, {withCredentials:true})
   console.log(result.data)
@@ -52,6 +74,7 @@ try {
       setSubCategory("TopWear")
       setBestseller(false)
       setSizes([])
+      setStock({})
       setImage1(false)
       setImage2(false)
       setImage3(false)
@@ -139,15 +162,41 @@ try {
           <p className='text-[20px] md:text-[25px] font-semibold'>Product Price</p>
           <input type='number' value={price} onChange={(e) => setPrice(e.target.value)} placeholder='₹2000' className='w-[600px] max-w-[90%] h-[40px] px-[10px] rounded-lg hover:border-[#46d1f7] border-[2px] cursor-pointer bg-slate-600 text-[18px] placeholder:text-[#ffffffc2]' required />
          </div>
-        <div className='w-[80%] h-[220px] md:h-[100px] flex items-start justify-center flex-col gap-[10px] py-[10px] md:py-[0px]'>
-          <p className='text-[20px] md:text-[25px] font-semibold'>Product Sizes</p>
+        <div className='w-[80%] flex items-start justify-center flex-col gap-[10px] py-[10px]'>
+          <p className='text-[20px] md:text-[25px] font-semibold'>Product Sizes &amp; Stock</p>
           <div className='flex items-center justify-start gap-[15px] flex-wrap'>
-            <div className={`px-[20px] py-[7px] rounded-lg bg-slate-600 text-[18px] hover:border-[#46d1f7] border-[2px] cursor-pointer ${sizes.includes("S") ? "bg-green-400 text-black border-[#46d1f7]" : ""}`}onClick={()=>setSizes(prev => prev.includes("S") ? prev.filter(item => item !== "S") : [...prev, "S"])}>S</div>
-            <div className={`px-[20px] py-[7px] rounded-lg bg-slate-600 text-[18px] hover:border-[#46d1f7] border-[2px] cursor-pointer ${sizes.includes("M") ? "bg-green-400 text-black border-[#46d1f7]" : ""}`}onClick={()=>setSizes(prev => prev.includes("M") ? prev.filter(item => item !== "M") : [...prev, "M"])}>M</div>
-            <div className={`px-[20px] py-[7px] rounded-lg bg-slate-600 text-[18px] hover:border-[#46d1f7] border-[2px] cursor-pointer ${sizes.includes("L") ? "bg-green-400 text-black border-[#46d1f7]" : ""}`}onClick={()=>setSizes(prev => prev.includes("L") ? prev.filter(item => item !== "L") : [...prev, "L"])}>L</div>
-            <div className={`px-[20px] py-[7px] rounded-lg bg-slate-600 text-[18px] hover:border-[#46d1f7] border-[2px] cursor-pointer ${sizes.includes("XL") ? "bg-green-400 text-black border-[#46d1f7]" : ""}`}onClick={()=>setSizes(prev => prev.includes("XL") ? prev.filter(item => item !== "XL") : [...prev, "XL"])}>XL</div>
-            <div className={`px-[20px] py-[7px] rounded-lg bg-slate-600 text-[18px] hover:border-[#46d1f7] border-[2px] cursor-pointer ${sizes.includes("XXL") ? "bg-green-400 text-black border-[#46d1f7]" : ""}`}onClick={()=>setSizes(prev => prev.includes("XXL") ? prev.filter(item => item !== "XXL") : [...prev, "XXL"])}>XXL</div>
+            {AVAILABLE_SIZES.map((sz) => (
+              <div
+                key={sz}
+                className={`px-[20px] py-[7px] rounded-lg bg-slate-600 text-[18px] hover:border-[#46d1f7] border-[2px] cursor-pointer ${sizes.includes(sz) ? "bg-green-400 text-black border-[#46d1f7]" : ""}`}
+                onClick={() => toggleSize(sz)}
+              >
+                {sz}
+              </div>
+            ))}
           </div>
+          {sizes.length > 0 && (
+            <div className='flex items-center justify-start gap-[15px] flex-wrap mt-2'>
+              {sizes.map((sz) => (
+                <div key={sz} className='flex items-center gap-2 bg-slate-700/80 px-3 py-2 rounded-lg border border-slate-500'>
+                  <span className='text-sm font-semibold text-cyan-300'>{sz} Qty:</span>
+                  <input
+                    type='number'
+                    min={0}
+                    value={stock[sz] ?? 0}
+                    onChange={(e) => {
+                      const parsed = Number.parseInt(e.target.value, 10)
+                      setStock((prev) => ({
+                        ...prev,
+                        [sz]: Number.isNaN(parsed) ? 0 : Math.max(0, parsed),
+                      }))
+                    }}
+                    className='w-20 px-2 py-1 rounded bg-slate-800 border border-slate-500 text-white text-center'
+                  />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
         <div className='w-[80%] flex items-center justify-start gap-[10px] mt-[20px]'>
           <input type="checkbox" className='w-[25px] h-[25px] cursor-pointer' id="checkbox" checked={bestseller} onChange={()=> setBestseller(prev => !prev)}/>

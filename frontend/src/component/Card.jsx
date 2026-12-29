@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { FaHeart, FaRegHeart } from 'react-icons/fa'
 import { shopDataContext } from '../context/ShopContext'
 import { authDataContext } from '../context/AuthContext'
+import { getLowStockCount, isProductOutOfStock, isSizeOutOfStock } from '../utils/stock'
 
 function Card({ name, image, id, price }) {
 
@@ -15,6 +16,9 @@ function Card({ name, image, id, price }) {
     const imageUrl = imagePath ? `${serverUrl}/${imagePath}` : ''
     const product = products.find((item) => item._id === id)
     const wishlisted = isInWishlist(id)
+    const outOfStock = isProductOutOfStock(product)
+    const selectedSizeOut = selectedSize ? isSizeOutOfStock(product, selectedSize) : false
+    const lowStockCount = getLowStockCount(product, selectedSize)
 
    return (
   <div
@@ -28,9 +32,18 @@ function Card({ name, image, id, price }) {
       <img
         src={imageUrl}
         alt={name}
-        className="w-full h-full object-cover 
-        group-hover:scale-105 transition duration-300"
+        className={`w-full h-full object-cover 
+        group-hover:scale-105 transition duration-300 ${outOfStock ? "opacity-60 grayscale-[40%]" : ""}`}
       />
+      {outOfStock ? (
+        <span className="absolute top-3 left-3 z-10 px-2.5 py-1 text-xs font-semibold rounded-full bg-red-600 text-white shadow">
+          Out of Stock
+        </span>
+      ) : lowStockCount !== null ? (
+        <span className="absolute top-3 left-3 z-10 px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-500 text-black shadow">
+          Only {lowStockCount} left
+        </span>
+      ) : null}
       <button
         type="button"
         aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
@@ -59,26 +72,35 @@ function Card({ name, image, id, price }) {
         {currency}{price}
       </p>
 
-    <div className="opacity-0 group-hover:opacity-100 transition">
-  {product?.sizes?.map((size, index) => (
-    <button
-      key={index}
-      onClick={(e) => {
-        e.stopPropagation()
-        setSelectedSize(size)
-      }}
-      className={`px-2 py-1 text-xs border rounded 
-        ${selectedSize === size 
-          ? "bg-black text-white" 
-          : "bg-white text-gray-700"}
-      `}
-    >
-      {size}
-    </button>
-  ))}
+    <div className="flex flex-wrap gap-1.5 mt-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition">
+  {product?.sizes?.map((size, index) => {
+    const sizeOut = isSizeOutOfStock(product, size)
+    return (
+      <button
+        key={index}
+        type="button"
+        disabled={sizeOut}
+        onClick={(e) => {
+          e.stopPropagation()
+          setSelectedSize(size)
+        }}
+        className={`px-2 py-1 text-xs border rounded 
+          ${sizeOut
+            ? "bg-gray-100 text-gray-400 line-through cursor-not-allowed border-gray-200"
+            : selectedSize === size 
+              ? "bg-black text-white cursor-pointer" 
+              : "bg-white text-gray-700 cursor-pointer"}
+        `}
+      >
+        {size}
+      </button>
+    )
+  })}
 </div>
       {/* BUTTON */}
     <button
+  type="button"
+  disabled={outOfStock || selectedSizeOut}
   onClick={(e) => {
     e.stopPropagation()
 
@@ -88,10 +110,13 @@ function Card({ name, image, id, price }) {
 
     addToCart(id, selectedSize)
   }}
-  className="mt-3 w-full bg-black text-white py-2 rounded-lg 
-  hover:bg-gray-800 transition"
+  className={`mt-3 w-full py-2 rounded-lg transition ${
+    outOfStock || selectedSizeOut
+      ? "bg-gray-300 text-gray-600 cursor-not-allowed"
+      : "bg-black text-white hover:bg-gray-800 cursor-pointer"
+  }`}
 >
-  Add to Cart
+  {outOfStock || selectedSizeOut ? "Out of Stock" : "Add to Cart"}
 </button>
 
     </div>

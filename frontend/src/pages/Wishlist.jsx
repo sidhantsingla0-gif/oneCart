@@ -6,6 +6,7 @@ import { toast } from "react-toastify";
 import Tittle from "../component/Tittle";
 import { shopDataContext } from "../context/ShopContext.jsx";
 import { authDataContext } from "../context/AuthContext.jsx";
+import { getLowStockCount, isProductOutOfStock, isSizeOutOfStock } from "../utils/stock";
 
 function Wishlist() {
   const {
@@ -30,12 +31,24 @@ function Wishlist() {
   };
 
   const handleMoveToCart = async (product) => {
+    if (isProductOutOfStock(product)) {
+      toast.error("This product is currently out of stock");
+      return;
+    }
+
     const sizes = product.sizes || [];
+    const availableSizes = sizes.filter((s) => !isSizeOutOfStock(product, s));
     const chosenSize =
-      selectedSizes[product._id] || (sizes.length === 1 ? sizes[0] : "");
+      selectedSizes[product._id] ||
+      (availableSizes.length === 1 ? availableSizes[0] : "");
 
     if (sizes.length > 0 && !chosenSize) {
-      toast.error("Please select a size before moving to cart");
+      toast.error("Please select an in-stock size before moving to cart");
+      return;
+    }
+
+    if (chosenSize && isSizeOutOfStock(product, chosenSize)) {
+      toast.error(`Size ${chosenSize} is out of stock`);
       return;
     }
 
@@ -94,6 +107,8 @@ function Wishlist() {
                 : "";
               const imageUrl = imagePath ? `${serverUrl}/${imagePath}` : "";
               const activeSize = selectedSizes[product._id] || "";
+              const outOfStock = isProductOutOfStock(product);
+              const lowStockCount = getLowStockCount(product, activeSize || null);
 
               return (
                 <div
@@ -108,8 +123,19 @@ function Wishlist() {
                       <img
                         src={imageUrl}
                         alt={product.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                        className={`w-full h-full object-cover group-hover:scale-105 transition duration-300 ${
+                          outOfStock ? "opacity-60 grayscale-[40%]" : ""
+                        }`}
                       />
+                      {outOfStock ? (
+                        <span className="absolute top-3 left-3 px-2.5 py-1 text-xs font-semibold rounded-full bg-red-600 text-white shadow">
+                          Out of Stock
+                        </span>
+                      ) : lowStockCount !== null ? (
+                        <span className="absolute top-3 left-3 px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-500 text-black shadow">
+                          Only {lowStockCount} left
+                        </span>
+                      ) : null}
                       <button
                         type="button"
                         aria-label="Remove from wishlist"
@@ -140,22 +166,28 @@ function Wishlist() {
 
                       {product.sizes?.length > 0 && (
                         <div className="flex flex-wrap items-center gap-2 mt-2">
-                          {product.sizes.map((size) => (
-                            <button
-                              key={size}
-                              type="button"
-                              onClick={() =>
-                                handleSelectSize(product._id, size)
-                              }
-                              className={`px-2.5 py-1 text-xs rounded border transition cursor-pointer ${
-                                activeSize === size
-                                  ? "bg-white text-black border-white font-semibold"
-                                  : "border-gray-600 text-gray-300 hover:border-gray-400"
-                              }`}
-                            >
-                              {size}
-                            </button>
-                          ))}
+                          {product.sizes.map((size) => {
+                            const sizeOut = isSizeOutOfStock(product, size);
+                            return (
+                              <button
+                                key={size}
+                                type="button"
+                                disabled={sizeOut}
+                                onClick={() =>
+                                  handleSelectSize(product._id, size)
+                                }
+                                className={`px-2.5 py-1 text-xs rounded border transition ${
+                                  sizeOut
+                                    ? "border-gray-700 text-gray-500 line-through cursor-not-allowed opacity-60"
+                                    : activeSize === size
+                                      ? "bg-white text-black border-white font-semibold cursor-pointer"
+                                      : "border-gray-600 text-gray-300 hover:border-gray-400 cursor-pointer"
+                                }`}
+                              >
+                                {size}
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -164,10 +196,15 @@ function Wishlist() {
                   <div className="p-4 pt-0">
                     <button
                       type="button"
+                      disabled={outOfStock || (activeSize && isSizeOutOfStock(product, activeSize))}
                       onClick={() => handleMoveToCart(product)}
-                      className="w-full bg-white text-black font-medium py-2.5 rounded-lg hover:bg-gray-200 transition cursor-pointer"
+                      className={`w-full font-medium py-2.5 rounded-lg transition ${
+                        outOfStock || (activeSize && isSizeOutOfStock(product, activeSize))
+                          ? "bg-gray-700 text-gray-400 cursor-not-allowed"
+                          : "bg-white text-black hover:bg-gray-200 cursor-pointer"
+                      }`}
                     >
-                      Move to Cart
+                      {outOfStock ? "Out of Stock" : "Move to Cart"}
                     </button>
                   </div>
                 </div>

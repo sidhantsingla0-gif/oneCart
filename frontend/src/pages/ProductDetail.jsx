@@ -4,6 +4,7 @@ import { shopDataContext } from '../context/ShopContext'
 import { authDataContext } from '../context/AuthContext'
 import { FaStar, FaStarHalfAlt, FaHeart, FaRegHeart } from "react-icons/fa"
 import RelatedProduct from '../component/RelatedProduct'
+import { getSizeStock, isProductOutOfStock, isSizeOutOfStock, LOW_STOCK_THRESHOLD } from '../utils/stock'
 
 function ProductDetail() {
     const { productId } = useParams()
@@ -79,26 +80,62 @@ function ProductDetail() {
                     {/* size */}
                     <div>
                         <p className="mb-2 font-semibold">Select Size</p>
-                        <div className="flex gap-2">
-                            {productData.sizes.map((item, i) => (
-                                <button
-                                    key={i}
-                                    onClick={() => setSize(item)}
-                                    className={`px-4 py-2 border rounded 
-                                    ${size === item ? "bg-white text-black" : ""}`}
-                                >
-                                    {item}
-                                </button>
-                            ))}
+                        <div className="flex flex-wrap gap-2">
+                            {productData.sizes.map((item, i) => {
+                                const sizeOut = isSizeOutOfStock(productData, item)
+                                return (
+                                    <button
+                                        key={i}
+                                        type="button"
+                                        disabled={sizeOut}
+                                        onClick={() => setSize(item)}
+                                        className={`px-4 py-2 border rounded transition ${
+                                            sizeOut
+                                                ? "border-gray-700 text-gray-500 line-through cursor-not-allowed opacity-60"
+                                                : size === item
+                                                    ? "bg-white text-black cursor-pointer"
+                                                    : "hover:border-gray-300 cursor-pointer"
+                                        }`}
+                                    >
+                                        {item}
+                                    </button>
+                                )
+                            })}
                         </div>
+                        {(() => {
+                            if (isProductOutOfStock(productData)) {
+                                return <p className="text-red-400 text-sm font-medium mt-2">Currently Out of Stock</p>
+                            }
+                            if (size) {
+                                const available = getSizeStock(productData, size)
+                                if (available !== null) {
+                                    if (available <= 0) {
+                                        return <p className="text-red-400 text-sm font-medium mt-2">Size {size} is Out of Stock</p>
+                                    }
+                                    if (available <= LOW_STOCK_THRESHOLD) {
+                                        return <p className="text-amber-400 text-sm font-medium mt-2">Only {available} left in size {size}!</p>
+                                    }
+                                    return <p className="text-emerald-400 text-sm font-medium mt-2">In Stock ({available} available in size {size})</p>
+                                }
+                            }
+                            return null
+                        })()}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 mt-4">
                         <button
+                            type="button"
+                            disabled={isProductOutOfStock(productData) || (size && isSizeOutOfStock(productData, size))}
                             onClick={() => addToCart(productData._id, size)}
-                            className="bg-blue-600 hover:bg-blue-700 px-6 py-3 rounded transition cursor-pointer"
+                            className={`px-6 py-3 rounded transition ${
+                                isProductOutOfStock(productData) || (size && isSizeOutOfStock(productData, size))
+                                    ? "bg-gray-700 text-gray-400 cursor-not-allowed"
+                                    : "bg-blue-600 hover:bg-blue-700 cursor-pointer"
+                            }`}
                         >
-                            Add to Cart
+                            {isProductOutOfStock(productData) || (size && isSizeOutOfStock(productData, size))
+                                ? "Out of Stock"
+                                : "Add to Cart"}
                         </button>
                         <button
                             type="button"

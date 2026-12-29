@@ -37,10 +37,16 @@ const seedProducts = async () => {
     }
 
     // Strip original _id, createdAt, updatedAt, __v to allow clean recreation
-    const sanitized = products.map(({ _id, createdAt, updatedAt, __v, ...rest }) => ({
-      ...rest,
-      date: rest.date || Date.now()
-    }));
+    const sanitized = products.map(({ _id, createdAt, updatedAt, __v, ...rest }) => {
+      const defaultStock = Object.fromEntries(
+        (rest.sizes || []).map((size) => [size, 10])
+      );
+      return {
+        ...rest,
+        stock: rest.stock && Object.keys(rest.stock).length > 0 ? rest.stock : defaultStock,
+        date: rest.date || Date.now()
+      };
+    });
 
     const inserted = await Product.insertMany(sanitized);
     console.log(`Successfully seeded ${inserted.length} products into the database!`);

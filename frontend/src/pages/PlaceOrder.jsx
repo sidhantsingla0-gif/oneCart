@@ -11,7 +11,7 @@ function PlaceOrder() {
     let [method, setMethod] = React.useState("cod")
     let [isLoading, setIsLoading] = React.useState(false)
     let navigate = useNavigate()
-    const { cartItems,setCartItems,getCartAmount, delivery_fee, products } = React.useContext(shopDataContext);
+    const { cartItems,setCartItems,getCartAmount, delivery_fee, products, refreshProducts } = React.useContext(shopDataContext);
     let [formData, setFormData] = React.useState({
         firstName: "",
         lastName: "",
@@ -50,6 +50,7 @@ function PlaceOrder() {
               const { data } = await axios.post('/api/order/verifyrazorpay', response);
               if (data.success) {
                 setCartItems({});
+                await refreshProducts();
                 toast.success("Payment successful!")
                 navigate('/order');
               } else {
@@ -100,6 +101,7 @@ function PlaceOrder() {
             console.log(result.data);
             if(result.data) {
                 setCartItems({});
+                await refreshProducts();
                 toast.success("Order placed successfully!")
                 navigate('/order')
             }else{
