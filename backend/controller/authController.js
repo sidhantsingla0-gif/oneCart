@@ -107,7 +107,9 @@ export const googleLogin = async (req, res) => {
             existUser = await User.create({
                 name,
                 email,
-                password: hashedPassword
+                password: hashedPassword,
+                authProvider: "google",
+                hasSetPassword: false
             });
         }
 

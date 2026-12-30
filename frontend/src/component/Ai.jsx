@@ -59,6 +59,10 @@ function Ai() {
         speak("Opening wishlist")
         navigate("/wishlist")
         setShowSearch(false)
+      } else if (transcript.includes("account") || transcript.includes("profile")) {
+        speak("Opening your account")
+        navigate("/account")
+        setShowSearch(false)
       } else if (transcript.includes("contact")) {
         speak("Opening contact page")
         navigate("/contact")

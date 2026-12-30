@@ -102,11 +102,21 @@ function Nav() {
 
       {/* PROFILE DROPDOWN */}
       {showProfile && (
-        <div className="absolute right-4 mt-2 w-44 bg-[#111] text-white border border-gray-600 rounded-lg shadow-lg text-sm">
+        <div className="absolute right-4 mt-2 w-56 bg-[#111] text-white border border-gray-600 rounded-lg shadow-lg text-sm overflow-hidden">
+          {userData && (
+            <div className="px-4 py-3 border-b border-gray-700 bg-gray-900/70">
+              <p className="font-semibold truncate">{userData.name}</p>
+              <p className="text-xs text-gray-400 truncate">{userData.email}</p>
+            </div>
+          )}
+
           {!userData && (
             <div
               className="px-4 py-2 hover:bg-gray-700 cursor-pointer"
-              onClick={() => navigate('/login')}
+              onClick={() => {
+                setShowProfile(false)
+                navigate('/login')
+              }}
             >
               Login
             </div>
@@ -114,10 +124,13 @@ function Nav() {
 
           {userData && (
             <div
-              className="px-4 py-2 hover:bg-gray-700 cursor-pointer"
-              onClick={handleLogout}
+              className="px-4 py-2 hover:bg-gray-700 cursor-pointer font-medium text-cyan-300"
+              onClick={() => {
+                setShowProfile(false)
+                navigate('/account')
+              }}
             >
-              Logout
+              My Account
             </div>
           )}
 
@@ -143,10 +156,25 @@ function Nav() {
 
           <div
             className="px-4 py-2 hover:bg-gray-700 cursor-pointer"
-            onClick={() => navigate('/about')}
+            onClick={() => {
+              setShowProfile(false)
+              navigate('/about')
+            }}
           >
             About
           </div>
+
+          {userData && (
+            <div
+              className="px-4 py-2 hover:bg-red-900/40 text-red-400 border-t border-gray-700 cursor-pointer"
+              onClick={() => {
+                setShowProfile(false)
+                handleLogout()
+              }}
+            >
+              Logout
+            </div>
+          )}
         </div>
       )}
 

@@ -1,17 +1,22 @@
-import React from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import Tittle from "../component/Tittle";
 import CartTotal from "../component/cartTotal";
 import razorpay from "../assets/Razorpay.png"
 import { shopDataContext } from "../context/ShopContext.jsx";
+import { userDataContext } from "../context/UserContext.jsx";
 import axios from "../config/axios"
 import { toast } from 'react-toastify';
 
 function PlaceOrder() {
     let [method, setMethod] = React.useState("cod")
     let [isLoading, setIsLoading] = React.useState(false)
+    let [selectedAddressId, setSelectedAddressId] = React.useState("")
+    let [saveNewAddress, setSaveNewAddress] = React.useState(false)
+    const hasInitializedRef = useRef(false)
     let navigate = useNavigate()
     const { cartItems,setCartItems,getCartAmount, delivery_fee, products, refreshProducts } = React.useContext(shopDataContext);
+    const { userData, setUserData } = React.useContext(userDataContext);
     let [formData, setFormData] = React.useState({
         firstName: "",
         lastName: "",
@@ -20,14 +25,73 @@ function PlaceOrder() {
         city: "",
         state: "",
         pinCode: "",
-        country: "",
+        country: "India",
         phoneNumber: ""
     })
 
+    const applySavedAddress = useCallback((addr) => {
+        setSelectedAddressId(addr._id)
+        setSaveNewAddress(false)
+        setFormData({
+            firstName: addr.firstName || "",
+            lastName: addr.lastName || "",
+            email: addr.email || userData?.email || "",
+            street: addr.street || "",
+            city: addr.city || "",
+            state: addr.state || "",
+            pinCode: addr.pinCode || "",
+            country: addr.country || "India",
+            phoneNumber: addr.phoneNumber || ""
+        })
+    }, [userData?.email])
+
+    useEffect(() => {
+        if (!userData || hasInitializedRef.current) return
+        hasInitializedRef.current = true
+
+        const saved = userData.addresses || []
+        if (saved.length > 0) {
+            const defaultAddr = saved.find((a) => a.isDefault) || saved[0]
+            applySavedAddress(defaultAddr)
+        } else {
+            const nameParts = (userData.name || "").trim().split(/\s+/)
+            setSaveNewAddress(true)
+            setFormData((prev) => ({
+                ...prev,
+                firstName: prev.firstName || nameParts[0] || "",
+                lastName: prev.lastName || nameParts.slice(1).join(" ") || "",
+                email: userData.email || prev.email,
+                phoneNumber: userData.phone || prev.phoneNumber
+            }))
+        }
+    }, [userData, applySavedAddress])
+
     const onChangeHandler = (e) => {
-        const name = e.target.name;
-        const value = e.target.value;
+        const { name, value } = e.target;
+        if (selectedAddressId) {
+            setSelectedAddressId("")
+        }
+        if (name === "phoneNumber") {
+            setFormData(data => ({ ...data, phoneNumber: value.replace(/\D/g, "").slice(0, 10) }))
+            return
+        }
+        if (name === "pinCode") {
+            setFormData(data => ({ ...data, pinCode: value.replace(/\D/g, "").slice(0, 6) }))
+            return
+        }
         setFormData(data => ({ ...data, [name]: value }))
+    }
+
+    const persistAddressIfRequested = async () => {
+        if (!saveNewAddress || selectedAddressId) return
+        try {
+            const res = await axios.post('/api/user/addresses', formData)
+            if (res.data?.user) {
+                setUserData(res.data.user)
+            }
+        } catch (err) {
+            console.warn("Could not save address to profile:", err.message)
+        }
     }
 
     const initPay = (order) => {
@@ -49,6 +113,7 @@ function PlaceOrder() {
             try {
               const { data } = await axios.post('/api/order/verifyrazorpay', response);
               if (data.success) {
+                await persistAddressIfRequested();
                 setCartItems({});
                 await refreshProducts();
                 toast.success("Payment successful!")
@@ -100,6 +165,7 @@ function PlaceOrder() {
             const result = await axios.post('/api/order/placeorder', orderData);
             console.log(result.data);
             if(result.data) {
+                await persistAddressIfRequested();
                 setCartItems({});
                 await refreshProducts();
                 toast.success("Order placed successfully!")
@@ -134,6 +200,70 @@ function PlaceOrder() {
             <div className="py-2.5">
                 <Tittle text1={'DELIVERY'} text2={'INFORMATION'} />
             </div>
+
+            {(userData?.addresses || []).length > 0 && (
+              <div className="px-[10px] mb-4">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs uppercase tracking-wider text-cyan-300 font-semibold">
+                    Saved Addresses
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/account")}
+                    className="text-xs text-gray-400 hover:text-white underline cursor-pointer"
+                  >
+                    Manage in Account
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {userData.addresses.map((addr) => (
+                    <button
+                      key={addr._id}
+                      type="button"
+                      onClick={() => applySavedAddress(addr)}
+                      className={`text-left px-3 py-2 rounded-lg border text-xs transition cursor-pointer ${
+                        selectedAddressId === addr._id
+                          ? "bg-cyan-500/20 border-cyan-400 text-white"
+                          : "bg-slate-800/80 border-slate-600 text-gray-300 hover:border-slate-400"
+                      }`}
+                    >
+                      <div className="font-semibold">
+                        {addr.label || "Home"} {addr.isDefault ? "• Default" : ""}
+                      </div>
+                      <div className="text-gray-400 truncate max-w-[180px]">
+                        {addr.street}, {addr.city}
+                      </div>
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nameParts = (userData?.name || "").trim().split(/\s+/)
+                      setSelectedAddressId("")
+                      setSaveNewAddress(true)
+                      setFormData({
+                        firstName: nameParts[0] || "",
+                        lastName: nameParts.slice(1).join(" ") || "",
+                        email: userData?.email || "",
+                        street: "",
+                        city: "",
+                        state: "",
+                        pinCode: "",
+                        country: "India",
+                        phoneNumber: userData?.phone || ""
+                      })
+                    }}
+                    className={`px-3 py-2 rounded-lg border text-xs transition cursor-pointer ${
+                      !selectedAddressId
+                        ? "bg-white text-black border-white font-semibold"
+                        : "bg-slate-800/80 border-slate-600 text-gray-300 hover:border-slate-400"
+                    }`}
+                  >
+                    + Use New Address
+                  </button>
+                </div>
+              </div>
+            )}
 
              <div className="w-[100%] h-[70px] flex items-center justify-between px-[10px]">
           <input
@@ -182,6 +312,8 @@ function PlaceOrder() {
         <div className="w-[100%] h-[70px] flex items-center justify-between px-[10px]">
           <input
             type="text"
+            inputMode="numeric"
+            maxLength={6}
             placeholder="PinCode"
             className="w-[48%] h-[50px] rounded-md bg-slate-700 placeholder:text-[white] text-[18px] px-[20px] shadow-sm shadow-[#343434]"
             required onChange={onChangeHandler} name="pinCode" value={formData.pinCode}
@@ -195,12 +327,25 @@ function PlaceOrder() {
         </div>
         <div className="w-[100%] h-[70px] flex items-center justify-between px-[10px]">
           <input
-            type="text"
+            type="tel"
+            inputMode="numeric"
+            maxLength={10}
             placeholder="Phone Number"
             className="w-[100%] h-[50px] rounded-md bg-slate-700 placeholder:text-[white] text-[18px] px-[20px] shadow-sm shadow-[#343434]"
             required onChange={onChangeHandler} name="phoneNumber" value={formData.phoneNumber}
           />
         </div>
+        {!selectedAddressId && (
+          <label className="flex items-center gap-2 px-[10px] mt-1 text-sm text-gray-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={saveNewAddress}
+              onChange={(e) => setSaveNewAddress(e.target.checked)}
+              className="accent-cyan-400"
+            />
+            Save this address to my account for future orders
+          </label>
+        )}
        <div className="w-full flex justify-center mt-[20px]">
   <button 
     type="submit"
