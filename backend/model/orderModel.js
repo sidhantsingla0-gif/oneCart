@@ -35,6 +35,22 @@ const orderSchema = new mongoose.Schema({
         type: String,
         required: false
     },
+    stockDeducted: {
+        type: Boolean,
+        default: false
+    },
+    stockRestored: {
+        type: Boolean,
+        default: false
+    },
+    cancelledAt: {
+        type: Date,
+        required: false
+    },
+    cancelReason: {
+        type: String,
+        default: ""
+    },
     date: {
         type: Date,
         required: true,

@@ -85,7 +85,7 @@ useEffect(() => {
   <p>
     {order.address.city + ", " + order.address.state + ", " + order.address.country + " " + order.address.pinCode}
   </p>
-  <p>{order.address.phone}</p>
+  <p>{order.address.phoneNumber || order.address.phone}</p>
 </div>
 </div>
 <div className="text-[15px] text-green-100">
@@ -96,7 +96,7 @@ useEffect(() => {
   <p className='text-[20px] text-white'> ₹ {order.amount.toFixed(2)}</p>
 </div>
 <select
-  value={order.status}
+  value={order.status === "Order-Placed" ? "Order Placed" : order.status}
   onChange={(e) => statusHandler(e, order._id)}
   className="px-[5px] py-[10px] bg-slate-500 rounded-lg border-[3px] border-[#96eef3]"
 >
@@ -105,6 +105,7 @@ useEffect(() => {
   <option value="Shipped">Shipped</option>
   <option value="Out for delivery">Out for delivery</option>
   <option value="Delivered">Delivered</option>
+  <option value="Cancelled">Cancelled</option>
 </select>
 
   </div>

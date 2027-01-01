@@ -166,6 +166,69 @@ const reserveStockForItems = async (reservations) => {
   return { ok: true, decremented };
 };
 
+const CANCELLABLE_STATUSES = ["Order-Placed", "Order Placed", "Packing"];
+const ALLOWED_ADMIN_STATUSES = [
+  "Order Placed",
+  "Order-Placed",
+  "Packing",
+  "Shipped",
+  "Out for delivery",
+  "Delivered",
+  "Cancelled",
+];
+
+/**
+ * Aggregate tracked (productId, size, quantity) pairs for an existing order's items.
+ */
+const buildTrackedReservationsForOrder = async (items) => {
+  const itemMap = new Map();
+  const productIds = [...new Set((items || []).map((i) => String(i._id)).filter((id) => mongoose.Types.ObjectId.isValid(id)))];
+  if (productIds.length === 0) return [];
+
+  const dbProducts = await Product.find({ _id: { $in: productIds } });
+  const productLookup = new Map(dbProducts.map((p) => [p._id.toString(), p]));
+
+  for (const item of items || []) {
+    const dbProduct = productLookup.get(String(item._id));
+    if (dbProduct && typeof dbProduct.stock?.[item.size] === "number") {
+      const key = `${dbProduct._id.toString()}:${item.size}`;
+      const prev = itemMap.get(key);
+      itemMap.set(key, {
+        _id: dbProduct._id.toString(),
+        name: dbProduct.name,
+        size: item.size,
+        quantity: (prev?.quantity || 0) + Number(item.quantity || 0),
+      });
+    }
+  }
+
+  return Array.from(itemMap.values());
+};
+
+/**
+ * Restore inventory once for a cancelled order whose stock was previously deducted.
+ */
+const restoreOrderStockIfNeeded = async (order) => {
+  if (!order || !order.stockDeducted || order.stockRestored) {
+    return false;
+  }
+
+  const claimedRestock = await orderModel.findOneAndUpdate(
+    { _id: order._id, stockDeducted: true, stockRestored: { $ne: true } },
+    { stockRestored: true },
+    { new: true }
+  );
+  if (!claimedRestock) {
+    return false;
+  }
+
+  const reservations = await buildTrackedReservationsForOrder(claimedRestock.items);
+  if (reservations.length > 0) {
+    await releaseStockForItems(reservations);
+  }
+  return true;
+};
+
 // for user
 export const placeOrder = async (req, res) => {
   let reserved = [];
@@ -191,6 +254,7 @@ export const placeOrder = async (req, res) => {
       address: validation.sanitizedAddress,
       paymentMethod: "COD",
       payment: false,
+      stockDeducted: reserved.length > 0,
       date: Date.now(),
     };
 
@@ -205,6 +269,54 @@ export const placeOrder = async (req, res) => {
     }
     console.error("placeOrder error:", error);
     res.status(500).json({ message: "Failed to place order" });
+  }
+};
+
+export const cancelOrder = async (req, res) => {
+  try {
+    const userId = req.userId;
+    const { orderId, reason = "" } = req.body;
+
+    if (!orderId || !mongoose.Types.ObjectId.isValid(orderId)) {
+      return res.status(400).json({ message: "Valid order ID is required" });
+    }
+
+    const trimmedReason = String(reason || "").trim().slice(0, 200);
+
+    const cancelledOrder = await orderModel.findOneAndUpdate(
+      { _id: orderId, userId, status: { $in: CANCELLABLE_STATUSES } },
+      {
+        status: "Cancelled",
+        cancelledAt: new Date(),
+        cancelReason: trimmedReason,
+      },
+      { new: true }
+    );
+
+    if (!cancelledOrder) {
+      const existing = await orderModel.findOne({ _id: orderId, userId });
+      if (!existing) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+      if (existing.status === "Cancelled") {
+        return res.status(400).json({ message: "Order is already cancelled" });
+      }
+      return res.status(400).json({
+        message: `Order cannot be cancelled once it is ${existing.status}`,
+      });
+    }
+
+    const restocked = await restoreOrderStockIfNeeded(cancelledOrder);
+    return res.status(200).json({
+      order: cancelledOrder,
+      restocked,
+      message: restocked
+        ? "Order cancelled and stock restored"
+        : "Order cancelled successfully",
+    });
+  } catch (error) {
+    console.error("cancelOrder error:", error);
+    return res.status(500).json({ message: "Failed to cancel order" });
   }
 };
 
@@ -233,8 +345,30 @@ export const allOrders = async (req, res) => {
 export const updateStatus = async (req, res) => {
   try {
     const { orderId, status } = req.body;
+    if (!orderId || !mongoose.Types.ObjectId.isValid(orderId)) {
+      return res.status(400).json({ message: "Valid order ID is required" });
+    }
+    if (!ALLOWED_ADMIN_STATUSES.includes(status)) {
+      return res.status(400).json({ message: "Invalid order status" });
+    }
+
+    if (status === "Cancelled") {
+      const updated = await orderModel.findOneAndUpdate(
+        { _id: orderId, status: { $ne: "Cancelled" } },
+        { status: "Cancelled", cancelledAt: new Date() },
+        { new: true }
+      );
+      if (!updated) {
+        const existing = await orderModel.findById(orderId);
+        if (!existing) return res.status(404).json({ message: "Order not found" });
+        return res.status(200).json({ message: "Order already cancelled" });
+      }
+      await restoreOrderStockIfNeeded(updated);
+      return res.status(200).json({ message: "Order cancelled and stock updated" });
+    }
+
     await orderModel.findByIdAndUpdate(orderId, { status });
-    return res.status(201).json({ message: "Status Updated" });
+    return res.status(200).json({ message: "Status Updated" });
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
@@ -317,27 +451,7 @@ export const verifyRazorpay = async (req, res) => {
       return res.status(200).json({ success: true, message: "Payment already verified" });
     }
 
-    // Aggregate item quantities for tracked stock decrement
-    const itemMap = new Map();
-    const productIds = [...new Set((existingOrder.items || []).map((i) => String(i._id)))];
-    const dbProducts = await Product.find({ _id: { $in: productIds } });
-    const productLookup = new Map(dbProducts.map((p) => [p._id.toString(), p]));
-
-    for (const item of existingOrder.items || []) {
-      const dbProduct = productLookup.get(String(item._id));
-      if (dbProduct && typeof dbProduct.stock?.[item.size] === "number") {
-        const key = `${dbProduct._id.toString()}:${item.size}`;
-        const prev = itemMap.get(key);
-        itemMap.set(key, {
-          _id: dbProduct._id.toString(),
-          name: dbProduct.name,
-          size: item.size,
-          quantity: (prev?.quantity || 0) + Number(item.quantity || 0),
-        });
-      }
-    }
-
-    const reservations = Array.from(itemMap.values());
+    const reservations = await buildTrackedReservationsForOrder(existingOrder.items);
     const reservationResult = await reserveStockForItems(reservations);
     if (!reservationResult.ok) {
       return res.status(409).json({ success: false, message: reservationResult.error });
@@ -345,7 +459,7 @@ export const verifyRazorpay = async (req, res) => {
 
     const claimed = await orderModel.findOneAndUpdate(
       { _id: orderInfo.receipt, userId, payment: false },
-      { payment: true }
+      { payment: true, stockDeducted: reservationResult.decremented.length > 0 }
     );
     if (!claimed) {
       await releaseStockForItems(reservationResult.decremented);
