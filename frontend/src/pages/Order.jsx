@@ -62,7 +62,11 @@ function Order() {
       if (Array.isArray(result.data)) {
         setOrders([...result.data].reverse());
         if (showToast) {
-          toast.success("Order status updated");
+          toast.success(
+            result.data.length > 0
+              ? `Order status updated (${result.data.length} ${result.data.length === 1 ? "order" : "orders"})`
+              : "Checked orders: none found for this account"
+          );
         }
       }
     } catch (error) {

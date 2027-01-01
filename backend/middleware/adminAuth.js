@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 
 const adminAuth = async (req, res, next) => {
   try {
-    let token = req.cookies.token;
+    let token = req.cookies?.adminToken || req.cookies?.token;
     if (!token) {
       return res.status(401).json({ message: "Not Authorized login again" });
     }

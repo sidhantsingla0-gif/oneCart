@@ -28,8 +28,10 @@ export const clearAuthToken = () => {
   }
 };
 
+const rawBaseUrl = import.meta.env.VITE_BACKEND_URL || "";
+
 const instance = axios.create({
-  baseURL: import.meta.env.VITE_BACKEND_URL,
+  baseURL: rawBaseUrl.replace(/\/$/, ""),
   withCredentials: true,
 });
 

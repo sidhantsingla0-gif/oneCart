@@ -15,12 +15,13 @@ const COOKIE_OPTIONS = {
 export const registration = async (req, res) => {
     try {
         const { name, email, password } = req.body;
-        console.log('Registration request:', { name, email, password: password ? '***' : '' }); // Log without password
-        const existUser = await User.findOne({ email });
+        const normalizedEmail = String(email || "").trim().toLowerCase();
+        console.log('Registration request:', { name, email: normalizedEmail, password: password ? '***' : '' }); // Log without password
+        const existUser = await User.findOne({ email: normalizedEmail });
         if (existUser) {
             return res.status(400).json({ message: "User already exists" });
         }
-        if(!validator.isEmail(email)){
+        if(!validator.isEmail(normalizedEmail)){
             return res.status(400).json({ message: "Please enter a valid email" });
         }
         if(password.length < 8){
@@ -29,7 +30,7 @@ export const registration = async (req, res) => {
         let hashedPassword = await bcrypt.hash(password, 10);
         const user = await User.create({
             name,
-            email,
+            email: normalizedEmail,
             password: hashedPassword
         })
         let token = await genToken(user._id);
@@ -48,7 +49,9 @@ export const registration = async (req, res) => {
 export const login = async (req, res) => {
     try {
         let { email, password } = req.body;
-        let user = await User.findOne({ email });
+        const rawEmail = String(email || "").trim();
+        const normalizedEmail = rawEmail.toLowerCase();
+        let user = await User.findOne({ email: { $in: [rawEmail, normalizedEmail] } });
         if (!user) {
             return res.status(404).json({ message: "User not found" });
         }
@@ -71,11 +74,13 @@ export const login = async (req, res) => {
 
 export const logout = async (req, res) => {
     try {
-        res.clearCookie("token", {
+        const clearOpts = {
             httpOnly: true,
             secure: true,
             sameSite: "none",
-        });
+        };
+        res.clearCookie("token", clearOpts);
+        res.clearCookie("adminToken", clearOpts);
         return res.status(200).json({ message: "Logged out successfully" });
     } catch (error) {
         console.log("logout error");
@@ -130,12 +135,7 @@ export const adminLogin = async (req, res) => {
         let { email, password } = req.body;
         if (email === process.env.ADMIN_EMAIL && password === process.env.ADMIN_PASSWORD) {
             let token = await genToken1(email);
-res.cookie("token", token, {
-    httpOnly: true,
-    secure: true,        
-    sameSite: "none",
-    maxAge: 7 * 24 * 60 * 60 * 1000
-});
+            res.cookie("adminToken", token, COOKIE_OPTIONS);
             return res.status(200).json({ message: "Admin logged in successfully" });
         }
         return res.status(401).json({ message: "Invalid admin credentials" });
