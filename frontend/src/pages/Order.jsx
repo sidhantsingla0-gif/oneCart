@@ -5,12 +5,14 @@ import {
   FaSyncAlt,
   FaTimesCircle,
   FaBoxOpen,
+  FaFileDownload,
 } from "react-icons/fa";
 import { toast } from "react-toastify";
 import Tittle from "../component/Tittle";
 import { shopDataContext } from "../context/ShopContext";
 import { authDataContext } from "../context/AuthContext";
 import axios from "../config/axios";
+import { downloadOrderInvoice } from "../utils/invoicePdf";
 
 const ORDER_STEPS = [
   "Order Placed",
@@ -270,6 +272,18 @@ function Order() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          downloadOrderInvoice(order, currency);
+                          toast.success("Invoice PDF downloaded!");
+                        }}
+                        className="flex items-center gap-2 px-4 py-2 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-xs sm:text-sm font-medium transition cursor-pointer"
+                      >
+                        <FaFileDownload size={12} />
+                        <span>Download Invoice</span>
+                      </button>
+
                       <button
                         type="button"
                         onClick={loadOrderData}
