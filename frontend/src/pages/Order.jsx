@@ -45,6 +45,7 @@ const getOrderStepIndex = (status) => {
 function Order() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshingOrderId, setRefreshingOrderId] = useState(null);
   const [cancellingId, setCancellingId] = useState(null);
   const [confirmCancelId, setConfirmCancelId] = useState(null);
   const [cancelReason, setCancelReason] = useState(CANCEL_REASONS[0]);
@@ -53,15 +54,18 @@ function Order() {
   const { serverUrl } = useContext(authDataContext);
   const navigate = useNavigate();
 
-  const loadOrderData = useCallback(async () => {
+  const loadOrderData = useCallback(async ({ showToast = false } = {}) => {
     try {
       const result = await axios.post("/api/order/userorders", {});
       if (Array.isArray(result.data)) {
         setOrders([...result.data].reverse());
+        if (showToast) {
+          toast.success("Order status updated");
+        }
       }
     } catch (error) {
       console.error(error);
-      toast.error("Failed to load orders");
+      toast.error(error.response?.data?.message || "Failed to load orders");
     } finally {
       setLoading(false);
     }
@@ -70,6 +74,15 @@ function Order() {
   useEffect(() => {
     loadOrderData();
   }, [loadOrderData]);
+
+  const handleRefreshStatus = async (orderId) => {
+    setRefreshingOrderId(orderId);
+    try {
+      await loadOrderData({ showToast: true });
+    } finally {
+      setRefreshingOrderId(null);
+    }
+  };
 
   const handleConfirmCancel = async (orderId) => {
     setCancellingId(orderId);
@@ -89,7 +102,7 @@ function Order() {
   };
 
   return (
-    <div className="w-full min-h-screen pt-24 pb-20 px-4 bg-gradient-to-l from-[#141414] to-[#0c2025] text-white">
+    <div className="w-full min-h-screen pt-24 pb-36 px-4 bg-gradient-to-l from-[#141414] to-[#0c2025] text-white">
       <div className="max-w-5xl mx-auto">
         <div className="text-center mb-10">
           <Tittle text1={"MY"} text2={"ORDERS"} />
@@ -286,11 +299,19 @@ function Order() {
 
                       <button
                         type="button"
-                        onClick={loadOrderData}
-                        className="flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs sm:text-sm font-medium transition cursor-pointer"
+                        disabled={refreshingOrderId === order._id}
+                        onClick={() => handleRefreshStatus(order._id)}
+                        className="flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs sm:text-sm font-medium transition cursor-pointer disabled:opacity-60"
                       >
-                        <FaSyncAlt size={12} />
-                        <span>Refresh Status</span>
+                        <FaSyncAlt
+                          size={12}
+                          className={refreshingOrderId === order._id ? "animate-spin" : ""}
+                        />
+                        <span>
+                          {refreshingOrderId === order._id
+                            ? "Refreshing..."
+                            : "Refresh Status"}
+                        </span>
                       </button>
 
                       {canCancel && confirmCancelId !== order._id && (
