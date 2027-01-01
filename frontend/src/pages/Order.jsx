@@ -45,6 +45,7 @@ const getOrderStepIndex = (status) => {
 function Order() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
   const [refreshingOrderId, setRefreshingOrderId] = useState(null);
   const [cancellingId, setCancellingId] = useState(null);
   const [confirmCancelId, setConfirmCancelId] = useState(null);
@@ -56,6 +57,7 @@ function Order() {
 
   const loadOrderData = useCallback(async ({ showToast = false } = {}) => {
     try {
+      setErrorMsg("");
       const result = await axios.post("/api/order/userorders", {});
       if (Array.isArray(result.data)) {
         setOrders([...result.data].reverse());
@@ -65,7 +67,9 @@ function Order() {
       }
     } catch (error) {
       console.error(error);
-      toast.error(error.response?.data?.message || "Failed to load orders");
+      const msg = error.response?.data?.message || "Failed to load orders";
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -110,6 +114,19 @@ function Order() {
 
         {loading ? (
           <div className="text-center text-gray-300 py-16">Loading your orders...</div>
+        ) : errorMsg && orders.length === 0 ? (
+          <div className="bg-[#ffffff08] border border-red-500/40 rounded-2xl p-10 text-center flex flex-col items-center gap-4">
+            <FaTimesCircle className="text-red-400 text-4xl" />
+            <h2 className="text-xl font-semibold">Could not load orders</h2>
+            <p className="text-gray-300 text-sm">{errorMsg}</p>
+            <button
+              type="button"
+              onClick={() => loadOrderData({ showToast: true })}
+              className="mt-2 bg-white text-black font-medium px-6 py-2.5 rounded-lg hover:bg-gray-200 transition cursor-pointer"
+            >
+              Try Again
+            </button>
+          </div>
         ) : orders.length === 0 ? (
           <div className="bg-[#ffffff08] border border-gray-700/70 rounded-2xl p-12 text-center flex flex-col items-center gap-4">
             <FaBoxOpen className="text-cyan-400 text-4xl" />

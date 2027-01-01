@@ -1,41 +1,56 @@
 /* eslint-disable react-refresh/only-export-components */
-import axios from "../config/axios"
-import React, { createContext, useState, useContext } from 'react'
-import { authDataContext } from './AuthContext.jsx';
+import axios, { clearAuthToken, getAuthToken } from "../config/axios";
+import React, { createContext, useCallback, useEffect, useState } from "react";
 
-export const userDataContext = createContext()
-function UserContext({children}) {
-    const [userData, setUserData] = useState(null)
-    const { serverUrl } = useContext(authDataContext)
+export const userDataContext = createContext();
 
-    const getCurrentUser = async () => {
-        if (!serverUrl) return
-        try {
-            const result = await axios.get('/api/user/getCurrentUser')
-            setUserData(result.data?.user ?? null)
-            if (result.data?.user) console.log('User logged in:', result.data.user)
-        } catch (error) {
-            setUserData(null)
-            // Silently handle 401 errors - user not authenticated yet
-            if (error.response?.status === 401) return
-            // Only log other errors
-            console.error('User fetch error:', error.message)
-        }
+function UserContext({ children }) {
+  const [userData, setUserData] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const getCurrentUser = useCallback(async (retryCount = 0) => {
+    try {
+      const result = await axios.get("/api/user/getCurrentUser");
+      setUserData(result.data?.user ?? null);
+      setLoading(false);
+    } catch (error) {
+      if (error.response?.status === 401) {
+        clearAuthToken();
+        setUserData(null);
+        setLoading(false);
+        return;
+      }
+
+      // Retry once if Render backend is waking up from a cold start and user has a saved token
+      if (!error.response && retryCount < 1 && getAuthToken()) {
+        setTimeout(() => {
+          getCurrentUser(retryCount + 1);
+        }, 2000);
+        return;
+      }
+
+      console.error("User fetch error:", error.message);
+      setUserData(null);
+      setLoading(false);
     }
+  }, []);
 
-    // Removed useEffect to prevent unnecessary API calls
+  useEffect(() => {
+    getCurrentUser();
+  }, [getCurrentUser]);
 
-    const value = {
-        userData,
-        setUserData,
-        getCurrentUser
-    }
+  const value = {
+    userData,
+    setUserData,
+    getCurrentUser,
+    loading,
+  };
 
-    return (
-        <userDataContext.Provider value={value}>
-            {children}
-        </userDataContext.Provider>
-    )
+  return (
+    <userDataContext.Provider value={value}>
+      {children}
+    </userDataContext.Provider>
+  );
 }
 
-export default UserContext
+export default UserContext;

@@ -3,9 +3,11 @@ import jwt from 'jsonwebtoken';
 
 const isAuth = async (req, res, next) => {
     try {
-        let token = req.cookies.token;
-
-        console.log("TOKEN:", token); // ✅ ADD THIS
+        const authHeader = req.headers?.authorization || "";
+        const bearerToken = authHeader.startsWith("Bearer ")
+            ? authHeader.slice(7).trim()
+            : null;
+        const token = req.cookies?.token || bearerToken;
 
         if (!token) {
             return res.status(401).json({ message: "No token" });
@@ -13,13 +15,11 @@ const isAuth = async (req, res, next) => {
 
         let verifyToken = jwt.verify(token, process.env.JWT_SECRET);
 
-        console.log("DECODED:", verifyToken); // ✅ ADD THIS
-
         req.userId = verifyToken.id;
 
         next();
     } catch (error) {
-        console.log("JWT ERROR:", error.message); // ✅ ADD THIS
+        console.log("JWT ERROR:", error.message);
         return res.status(401).json({ message: "Invalid token" });
     }
 }

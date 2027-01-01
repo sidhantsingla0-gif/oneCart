@@ -5,6 +5,13 @@ import { genToken,genToken1 } from "../config/token.js";
 import { verifyFirebaseToken } from "../utils/verifyFirebaseToken.js";
 
 
+const COOKIE_OPTIONS = {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+};
+
 export const registration = async (req, res) => {
     try {
         const { name, email, password } = req.body;
@@ -26,15 +33,10 @@ export const registration = async (req, res) => {
             password: hashedPassword
         })
         let token = await genToken(user._id);
-        res.cookie("token", token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "none",
-    maxAge: 7 * 24 * 60 * 60 * 1000
-});
+        res.cookie("token", token, COOKIE_OPTIONS);
         const safeUser = user.toObject();
         delete safeUser.password;
-        return res.status(201).json({ user: safeUser });
+        return res.status(201).json({ user: safeUser, token });
     } catch (error) {
         console.log("registration error");
         return res.status(500).json({ message: `registration error ${error}` });
@@ -55,15 +57,10 @@ export const login = async (req, res) => {
             return res.status(400).json({ message: "Invalid password" });
         }
         let token = await genToken(user._id);
-        res.cookie("token", token, {
-    httpOnly: true,
-    secure: true,        
-    sameSite: "none",     
-    maxAge: 7 * 24 * 60 * 60 * 1000
-});
+        res.cookie("token", token, COOKIE_OPTIONS);
         const safeUser = user.toObject();
         delete safeUser.password;
-        return res.status(200).json({ user: safeUser });
+        return res.status(200).json({ user: safeUser, token });
 
 
     } catch (error) {
@@ -74,7 +71,11 @@ export const login = async (req, res) => {
 
 export const logout = async (req, res) => {
     try {
-        res.clearCookie("token");
+        res.clearCookie("token", {
+            httpOnly: true,
+            secure: true,
+            sameSite: "none",
+        });
         return res.status(200).json({ message: "Logged out successfully" });
     } catch (error) {
         console.log("logout error");
@@ -114,15 +115,10 @@ export const googleLogin = async (req, res) => {
         }
 
         let token = await genToken(existUser._id);
-        res.cookie("token", token, {
-            httpOnly: true,
-            secure: true,        
-            sameSite: "none",      
-            maxAge: 7 * 24 * 60 * 60 * 1000
-        });
+        res.cookie("token", token, COOKIE_OPTIONS);
         const safeUser = existUser.toObject();
         delete safeUser.password;
-        return res.status(200).json({ user: safeUser });
+        return res.status(200).json({ user: safeUser, token });
     } catch (error) {
         console.log("googleLogin error", error);
         return res.status(500).json({ message: `googleLogin error ${error}` });

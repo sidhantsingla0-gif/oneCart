@@ -30,6 +30,7 @@ app.use(cors({
     credentials: true
 }))
 app.use(express.static('public'))
+app.get("/api/health", (req, res) => res.status(200).json({ ok: true }))
 app.use("/api/auth", authRoutes)
 app.use("/api/user", userRoutes)
 app.use("/api/product", productRoutes)

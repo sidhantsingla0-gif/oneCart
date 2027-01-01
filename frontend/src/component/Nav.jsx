@@ -6,7 +6,7 @@ import { MdOutlineShoppingCart } from "react-icons/md";
 import { FaRegHeart } from "react-icons/fa";
 import { userDataContext } from '../context/UserContext.jsx';
 import { shopDataContext } from '../context/ShopContext.jsx';
-import axios from "../config/axios"
+import axios, { clearAuthToken } from "../config/axios"
 
 function Nav() {
 
@@ -19,10 +19,12 @@ function Nav() {
   const handleLogout = async () => {
     try {
       await axios.get('/api/auth/logout');
-      setUserData(null)
-      navigate('/login')
     } catch (error) {
       console.log(error)
+    } finally {
+      clearAuthToken()
+      setUserData(null)
+      navigate('/login')
     }
   }
 

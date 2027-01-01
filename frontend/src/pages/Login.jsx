@@ -4,7 +4,7 @@ import { IoEyeOutline } from "react-icons/io5";
 import { IoEye } from "react-icons/io5";
 import { useNavigate } from 'react-router-dom'
 import { userDataContext } from '../context/UserContext.jsx';
-import axios from "../config/axios"
+import axios, { setAuthToken } from "../config/axios"
 import { signInWithPopup } from 'firebase/auth';
 import { auth, provider } from '../../utils/Firebase.js';
 import { isInAppBrowser } from '../../utils/isWebView.js';
@@ -29,6 +29,7 @@ function Login() {
         email,password
       })
       console.log(result.data);
+      setAuthToken(result.data?.token)
       toast.success("Login successful!")
       setUserData(result.data.user)
       navigate("/");
@@ -36,7 +37,11 @@ function Login() {
 
     } catch (error) {
       console.log(error);
-      toast.error(error.response?.data?.message || "Login failed")
+      if (!error.response) {
+        toast.error("Server is waking up, please try again in a few seconds")
+      } else {
+        toast.error(error.response?.data?.message || "Login failed")
+      }
     } finally {
       setIsLoading(false)
     }
@@ -54,12 +59,17 @@ function Login() {
         const result = await axios.post('/api/auth/googleLogin', {
           idToken
         })
+        setAuthToken(result.data?.token)
         toast.success("Google login successful!")
         setUserData(result.data.user)
         navigate('/')
       } catch (error) {
         console.log(error);
-        toast.error("Google login failed")
+        if (!error.response && error.code !== 'auth/popup-closed-by-user') {
+          toast.error("Server is waking up, please try again in a few seconds")
+        } else if (error.code !== 'auth/popup-closed-by-user') {
+          toast.error(error.response?.data?.message || "Google login failed")
+        }
       } finally {
         setIsLoading(false)
       }

@@ -15,7 +15,7 @@ import {
 import { IoEye, IoEyeOutline } from "react-icons/io5";
 import { toast } from "react-toastify";
 import Tittle from "../component/Tittle";
-import axios from "../config/axios";
+import axios, { clearAuthToken } from "../config/axios";
 import { userDataContext } from "../context/UserContext.jsx";
 import { shopDataContext } from "../context/ShopContext.jsx";
 
@@ -86,11 +86,12 @@ function Account() {
   const handleLogout = async () => {
     try {
       await axios.get("/api/auth/logout");
-      setUserData(null);
-      navigate("/login");
     } catch (error) {
       console.error(error);
-      toast.error("Failed to log out");
+    } finally {
+      clearAuthToken();
+      setUserData(null);
+      navigate("/login");
     }
   };
 
