@@ -19,6 +19,7 @@ import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import NotFound from './pages/NotFound'
 import Ai from './component/Ai'
+import MiniCartDrawer from './component/MiniCartDrawer'
 
 function App() {
   let { userData, loading } = useContext(userDataContext)
@@ -32,6 +33,7 @@ function App() {
   return (
     <div>
       {userData && <Nav />}
+      {userData && <MiniCartDrawer />}
 
       <Routes>
         <Route

@@ -11,7 +11,7 @@ import axios, { clearAuthToken } from "../config/axios"
 function Nav() {
 
   const { userData, setUserData } = useContext(userDataContext)
-  const { showSearch, setShowSearch, search, setSearch, getCartCount, getWishlistCount } = useContext(shopDataContext)
+  const { showSearch, setShowSearch, search, setSearch, getCartCount, getWishlistCount, setShowCartDrawer } = useContext(shopDataContext)
 
   const [showProfile, setShowProfile] = useState(false)
   const navigate = useNavigate()
@@ -23,6 +23,7 @@ function Nav() {
       console.log(error)
     } finally {
       clearAuthToken()
+      setShowCartDrawer(false)
       setUserData(null)
       navigate('/login')
     }
@@ -70,12 +71,20 @@ function Nav() {
           </div>
 
           {/* CART */}
-          <div className="relative cursor-pointer" onClick={() => navigate("/cart")}>
+          <button
+            type="button"
+            aria-label="Open cart drawer"
+            className="relative cursor-pointer"
+            onClick={() => {
+              setShowProfile(false)
+              setShowCartDrawer(true)
+            }}
+          >
             <MdOutlineShoppingCart size={24} />
             <span className="absolute -top-2 -right-2 bg-red-600 text-xs w-5 h-5 flex items-center justify-center rounded-full">
               {getCartCount()}
             </span>
-          </div>
+          </button>
 
           {/* USER */}
           <div

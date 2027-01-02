@@ -1,21 +1,28 @@
 /* eslint-disable react-refresh/only-export-components */
-import React, { useEffect, useState, useContext } from "react";
+import React, { useCallback, useEffect, useState, useContext } from "react";
 import { authDataContext } from "./AuthContext.jsx";
 import { userDataContext } from "./UserContext.jsx";
 import axios from "../config/axios"
 import useProducts from "../hooks/useProducts";
 import { toast } from "react-toastify";
 import { getSizeStock } from "../utils/stock";
+import {
+  clearRecentlyViewedStorage,
+  readRecentlyViewed,
+  recordRecentlyViewed,
+} from "../utils/recentlyViewed";
 export const shopDataContext = React.createContext();
 
 function ShopContext({ children }) {
   
   const [search, setSearch] = useState("");
   const [showSearch, setShowSearch] = useState(false);
+  const [showCartDrawer, setShowCartDrawer] = useState(false);
   const { serverUrl } = useContext(authDataContext);
   const { userData } = useContext(userDataContext);
   const [cartItems, setCartItems] = useState({});
   const [wishlist, setWishlist] = useState([]);
+  const [recentlyViewed, setRecentlyViewed] = useState(() => readRecentlyViewed());
   const currency = "₹";
   const delivery_fee = 40;
 
@@ -54,6 +61,7 @@ function ShopContext({ children }) {
     }
 
     setCartItems(cartData);
+    setShowCartDrawer(true);
 
     if (userData) {
       try {
@@ -64,6 +72,7 @@ function ShopContext({ children }) {
         );
       } catch (error) {
         setCartItems(previousCart);
+        setShowCartDrawer(false);
         console.error("Error adding to cart:", error.message);
         toast.error(error.response?.data?.message || "Failed to add to cart");
       }
@@ -211,6 +220,16 @@ useEffect(() => {
 
   const getWishlistCount = () => wishlist.length;
 
+  const trackRecentlyViewed = useCallback((productId) => {
+    if (!productId) return;
+    setRecentlyViewed((prev) => recordRecentlyViewed(productId, prev));
+  }, []);
+
+  const clearRecentlyViewed = useCallback(() => {
+    clearRecentlyViewedStorage();
+    setRecentlyViewed([]);
+  }, []);
+
   const getCartAmount = () => {
     let totalAmount = 0;
 
@@ -245,6 +264,8 @@ useEffect(() => {
     setSearch,
     showSearch,
     setShowSearch,
+    showCartDrawer,
+    setShowCartDrawer,
     addToCart,
     getCartCount,
     setCartItems,
@@ -256,6 +277,9 @@ useEffect(() => {
     clearWishlist,
     isInWishlist,
     getWishlistCount,
+    recentlyViewed,
+    trackRecentlyViewed,
+    clearRecentlyViewed,
   };
 
   return (

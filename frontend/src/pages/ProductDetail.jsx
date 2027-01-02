@@ -1,15 +1,16 @@
-import React, { useContext, useMemo, useState } from 'react'
+import React, { useContext, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { shopDataContext } from '../context/ShopContext'
 import { authDataContext } from '../context/AuthContext'
 import { FaStar, FaStarHalfAlt, FaHeart, FaRegHeart } from "react-icons/fa"
 import RelatedProduct from '../component/RelatedProduct'
+import RecentlyViewed from '../component/RecentlyViewed'
 import { getSizeStock, isProductOutOfStock, isSizeOutOfStock, LOW_STOCK_THRESHOLD } from '../utils/stock'
 
 function ProductDetail() {
     const { productId } = useParams()
 
-    const { products, currency, addToCart, toggleWishlist, isInWishlist } = useContext(shopDataContext)
+    const { products, currency, addToCart, toggleWishlist, isInWishlist, trackRecentlyViewed } = useContext(shopDataContext)
     const { serverUrl } = useContext(authDataContext)
 
     const productData = useMemo(
@@ -19,6 +20,17 @@ function ProductDetail() {
     const [selectedImage, setSelectedImage] = useState('')
     const [size, setSize] = useState('')
     const image = selectedImage || productData?.image1 || ''
+
+    useEffect(() => {
+        setSelectedImage('')
+        setSize('')
+    }, [productId])
+
+    useEffect(() => {
+        if (productData?._id) {
+            trackRecentlyViewed(productData._id)
+        }
+    }, [productData?._id, trackRecentlyViewed])
 
     // ✅ Loading state
     if (!productData) {
@@ -30,7 +42,7 @@ function ProductDetail() {
     }
 
     return (
-        <div className="w-full min-h-screen flex flex-col items-center bg-gradient-to-r from-[#141414] to-[#0c2025] py-10">
+        <div className="w-full min-h-screen flex flex-col items-center bg-gradient-to-r from-[#141414] to-[#0c2025] pt-24 pb-10">
 
             <div className="lg:w-[80vw] md:w-[95vw] flex flex-col lg:flex-row gap-8">
 
@@ -171,6 +183,11 @@ function ProductDetail() {
                     subCategory={productData.subCategory}
                     currentProductId={productData._id}
                 />
+            </div>
+
+            {/* Recently Viewed */}
+            <div className="w-full mt-4">
+                <RecentlyViewed excludeProductId={productData._id} />
             </div>
         </div>
     )

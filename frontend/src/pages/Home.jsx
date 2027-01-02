@@ -5,6 +5,7 @@ import Product from './Product.jsx'
 import OurPolicy from '../component/OurPolicy.jsx'
 import NewLetterBox from '../component/NewLetterBox.jsx'
 import Footer from '../component/Footer.jsx'
+import RecentlyViewed from '../component/RecentlyViewed.jsx'
 
 const heroData = [
     {
@@ -67,6 +68,11 @@ function Home() {
       {/* PRODUCTS */}
       <div className="max-w-7xl mx-auto px-4 py-10">
         <Product />
+      </div>
+
+      {/* RECENTLY VIEWED */}
+      <div className="max-w-7xl mx-auto px-4">
+        <RecentlyViewed />
       </div>
 
       {/* POLICY */}
